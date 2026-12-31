@@ -248,7 +248,7 @@ preflight_component() {
         local src="$pkg_dir/$rel_path"
         local dst="$target/$rel_path"
         local src_abs
-        src_abs="$(cd "$(dirname "$src")" && pwd)/$(basename "$src")"
+        src_abs="$(cd "$(dirname "$src")" && pwd -P)/$(basename "$src")"
 
         local classification
         classification="$(classify_target "$dst" "$src_abs")"
