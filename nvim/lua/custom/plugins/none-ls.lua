@@ -3,9 +3,11 @@ return {
   dependencies = {
     'nvimtools/none-ls-extras.nvim',
     'jayp0521/mason-null-ls.nvim', -- ensure dependencies are installed
+    'davidmh/cspell.nvim',
   },
   config = function()
     local null_ls = require 'null-ls'
+    local cspell = require 'cspell'
     local formatting = null_ls.builtins.formatting -- to setup formatters
     local diagnostics = null_ls.builtins.diagnostics -- to setup linters
     local code_actions = null_ls.builtins.code_actions -- to setup code actions
@@ -20,6 +22,7 @@ return {
         'gofumpt', -- stricter go formatter
         'ruff',
         'eslint_d', -- added eslint_d
+        'cspell',
         -- 'mypy',
       },
       -- auto-install configured formatters & linters (with null-ls)
@@ -28,6 +31,21 @@ return {
 
     local sources = {
       diagnostics.checkmake,
+
+      -- Add cspell sources using the cspell plugin
+      cspell.diagnostics.with {
+
+        extra_args = { '--config', '.cspell.yaml' },
+
+        filetypes = { 'markdown', 'text', 'javascript', 'typescript', 'lua', 'python' },
+        diagnostics_postprocess = function(diagnostic)
+          diagnostic.severity = vim.diagnostic.severity.WARN
+        end,
+      },
+      cspell.code_actions.with {
+        extra_args = { '--config', '.cspell.yaml' }, -- Add this
+      },
+
       -- Add eslint_d for diagnostics
       require('none-ls.diagnostics.eslint_d').with {
         condition = function(utils)

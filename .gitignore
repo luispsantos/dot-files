@@ -1,0 +1,29 @@
+# Repository-level .gitignore
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editor backup / swap files
+*~
+*.orig
+*.swp
+*.swo
+.*.sw?
+
+# Local override files (never committed)
+.zprofile.local
+.zprofile.local.*
+!.zprofile.local.example
+
+# Secrets (belt-and-suspenders guard)
+.env
+.envrc
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# Homebrew generated files
+.bundle/

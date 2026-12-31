@@ -1,0 +1,25 @@
+# .stow-local-ignore — zsh package
+# IMPORTANT: a local ignore file REPLACES Stow's default patterns entirely.
+
+# Stow defaults (re-listed)
+^\.#.*$
+^\#.*\#$
+.*~$
+^\..*\.orig$
+^\..*\.sw.?$
+^\.svn$
+^\.git$
+^\.gitignore$
+^\.gitattributes$
+
+# Zsh runtime files (created at shell startup; not deployed via stow)
+^\.zsh_history$
+^\.zsh_sessions$
+^\.zcompdump.*$
+
+# Machine-specific override file (not deployed; created manually from example)
+^\.zprofile\.local$
+^\.zprofile\.local\.example$
+
+# This file itself
+^\.stow-local-ignore$

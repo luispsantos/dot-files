@@ -1,0 +1,28 @@
+# Brewfile — core dependencies
+# Install: brew bundle install --file=Brewfile
+# Check:   brew bundle check --file=Brewfile
+
+# Taps
+tap "homebrew/bundle"
+
+# CLI tools
+brew "git"
+brew "gh"           # GitHub CLI
+brew "stow"         # Symlink farm manager (used by install.sh)
+brew "tmux"
+brew "neovim"
+brew "fzf"          # Fuzzy finder (required by .zshrc and fzf-git.sh)
+brew "ripgrep"      # rg — required by Neovim Telescope live_grep
+brew "fd"           # fd — required by Neovim Telescope file_find
+brew "jq"           # JSON processor
+brew "wget"
+brew "tree"
+brew "uv"           # Python package manager
+brew "direnv"       # Per-directory environment variables
+
+# Version managers
+brew "openjdk@17"   # Java 17 (optional; guarded in .zshrc)
+
+# macOS apps
+cask "iterm2"
+cask "visual-studio-code"

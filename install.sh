@@ -1,0 +1,560 @@
+#!/usr/bin/env bash
+# install.sh — dotfiles bootstrap
+#
+# Deploys dotfile packages via GNU Stow. Never modifies ~/.gitconfig or any file
+# outside the declared component targets. Credentials are never written here.
+#
+# Usage:
+#   ./install.sh [OPTIONS] [COMPONENT...]
+#
+# Components: nvim tmux zsh git (default: nvim tmux zsh)
+#
+# Options:
+#   --dry-run          Preview operations; zero filesystem writes
+#   --force            Back up and replace conflicting real files (not symlinks)
+#   --stow-dir DIR     Stow source directory (default: script directory)
+#   --home DIR         Override home directory (default: $HOME)
+#   --no-tpm           Skip tpm clone step
+#   --help             Show this help
+#
+# Safety:
+#   - Foreign symlinks (pointing elsewhere) always block installation; use --force
+#     only acknowledges real-file conflicts.
+#   - Backups are written to ~/.local/state/dotfiles-backup-<timestamp>/ with
+#     mode 700. They are never placed inside the repository.
+#   - Preflight checks run across ALL selected components before ANY modification.
+#   - Dependency installation (brew bundle) is NOT part of this script.
+
+set -euo pipefail
+
+# ---------------------------------------------------------------------------
+# Constants and defaults
+# ---------------------------------------------------------------------------
+
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+DRY_RUN=false
+FORCE=false
+NO_TPM=false
+STOW_DIR="$SCRIPT_DIR"
+TARGET_HOME="$HOME"
+SELECTED_COMPONENTS=()
+
+# Default components (excludes git — optional shared config)
+DEFAULT_COMPONENTS=(nvim tmux zsh)
+
+# Component → stow --target mapping
+# Associative arrays require bash 4+; macOS ships bash 3.x, so we use two parallel arrays.
+COMPONENT_NAMES=(nvim tmux zsh git)
+COMPONENT_TARGETS=("$TARGET_HOME/.config/nvim" "$TARGET_HOME/.config/tmux" "$TARGET_HOME" "$TARGET_HOME")
+
+# Backup directory (set at start, shared across all components)
+BACKUP_DIR=""
+BACKUP_MANIFEST=""
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+info()    { printf '\033[0;34m[info]\033[0m  %s\n' "$*"; }
+ok()      { printf '\033[0;32m[ ok ]\033[0m  %s\n' "$*"; }
+warn()    { printf '\033[0;33m[warn]\033[0m  %s\n' "$*"; }
+err()     { printf '\033[0;31m[err ]\033[0m  %s\n' "$*" >&2; }
+die()     { err "$*"; exit 1; }
+dry_note(){ $DRY_RUN && printf '\033[0;35m[dry ]\033[0m  %s\n' "$*"; }
+
+target_for_component() {
+    local comp="$1"
+    local i
+    for i in "${!COMPONENT_NAMES[@]}"; do
+        if [[ "${COMPONENT_NAMES[$i]}" == "$comp" ]]; then
+            # Substitute TARGET_HOME if it was overridden
+            echo "${COMPONENT_TARGETS[$i]//$HOME/$TARGET_HOME}"
+            return
+        fi
+    done
+    die "Unknown component: $comp"
+}
+
+# ---------------------------------------------------------------------------
+# Argument parsing
+# ---------------------------------------------------------------------------
+
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --dry-run)       DRY_RUN=true ;;
+            --force)         FORCE=true ;;
+            --no-tpm)        NO_TPM=true ;;
+            --stow-dir=*)    STOW_DIR="${1#*=}" ;;
+            --stow-dir)      STOW_DIR="${2:?--stow-dir requires a path}"; shift ;;
+            --home=*)        TARGET_HOME="${1#*=}" ;;
+            --home)          TARGET_HOME="${2:?--home requires a path}"; shift ;;
+            --help|-h)
+                grep '^#' "$0" | sed 's/^# \?//' | sed '/^!/d'
+                exit 0 ;;
+            -*)  die "Unknown option: $1" ;;
+            *)   SELECTED_COMPONENTS+=("$1") ;;
+        esac
+        shift
+    done
+
+    [[ ${#SELECTED_COMPONENTS[@]} -eq 0 ]] && SELECTED_COMPONENTS=("${DEFAULT_COMPONENTS[@]}")
+
+    # Validate component names
+    local comp
+    for comp in "${SELECTED_COMPONENTS[@]}"; do
+        local valid=false
+        for name in "${COMPONENT_NAMES[@]}"; do
+            [[ "$comp" == "$name" ]] && valid=true && break
+        done
+        $valid || die "Unknown component: '$comp'. Valid: ${COMPONENT_NAMES[*]}"
+    done
+}
+
+# ---------------------------------------------------------------------------
+# Prerequisite checks (dry-run safe — no filesystem writes)
+# ---------------------------------------------------------------------------
+
+check_prereqs() {
+    local missing=()
+    command -v stow >/dev/null 2>&1 || missing+=("stow")
+    command -v git  >/dev/null 2>&1 || missing+=("git")
+
+    [[ ${#missing[@]} -gt 0 ]] && die "Missing required tools: ${missing[*]}. Run: brew bundle install"
+
+    local stow_ver
+    stow_ver="$(stow --version 2>&1 | head -1)"
+    info "Using $stow_ver"
+
+    [[ -d "$STOW_DIR" ]] || die "Stow source directory not found: $STOW_DIR"
+    [[ -d "$TARGET_HOME" ]] || die "Home directory not found: $TARGET_HOME"
+
+    # Validate target directory is not an unexpected symlink
+    local comp target
+    for comp in "${SELECTED_COMPONENTS[@]}"; do
+        target="$(target_for_component "$comp")"
+        if [[ -L "$target" ]]; then
+            die "Target directory $target is a symlink (unexpected). Investigate before proceeding."
+        fi
+    done
+}
+
+# ---------------------------------------------------------------------------
+# Classify a path at the target location
+#   Returns one of: absent | correct_stow | foreign_symlink | broken_symlink |
+#                   real_file | real_directory
+# ---------------------------------------------------------------------------
+
+classify_target() {
+    local path="$1"
+    local expected_source="$2"   # absolute path to source file in stow dir
+
+    if [[ ! -e "$path" && ! -L "$path" ]]; then
+        echo "absent"
+    elif [[ -L "$path" ]]; then
+        local resolved
+        resolved="$(readlink -f "$path" 2>/dev/null)" || { echo "broken_symlink"; return; }
+        if [[ "$resolved" == "$expected_source" ]]; then
+            echo "correct_stow"
+        else
+            echo "foreign_symlink"
+        fi
+    elif [[ -d "$path" ]]; then
+        echo "real_directory"
+    else
+        echo "real_file"
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Enumerate files a stow package would deploy, respecting .stow-local-ignore.
+# Prints relative paths (relative to package root), one per line.
+# ---------------------------------------------------------------------------
+
+enumerate_package_files() {
+    local pkg_dir="$1"
+    local ignore_file="$pkg_dir/.stow-local-ignore"
+
+    # Build ignore patterns
+    local -a ignore_pats=()
+    if [[ -f "$ignore_file" ]]; then
+        while IFS= read -r line; do
+            [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+            ignore_pats+=("$line")
+        done < "$ignore_file"
+    else
+        # Stow defaults (applied when no local ignore file exists)
+        ignore_pats=('^\.#.*$' '^\#.*\#$' '.*~$' '^\..*\.orig$' '^\..*\.sw.?$'
+                     '^\.svn$' '^\.git$' '^\.gitignore$' '^\.gitattributes$'
+                     '^\.gitmodules$' '^Makefile$' '^README$' '^README\.md$'
+                     '^\.stow-local-ignore$')
+    fi
+
+    _enumerate_recursive "$pkg_dir" "$pkg_dir" "${ignore_pats[@]+"${ignore_pats[@]}"}"
+}
+
+_enumerate_recursive() {
+    local pkg_root="$1"
+    local current_dir="$2"
+    shift 2
+    local -a pats=("$@")
+
+    local entry
+    for entry in "$current_dir"/.[!.]* "$current_dir"/*; do
+        [[ -e "$entry" || -L "$entry" ]] || continue
+        local base
+        base="$(basename "$entry")"
+
+        # Check against ignore patterns
+        local ignored=false
+        local pat
+        for pat in "${pats[@]+"${pats[@]}"}"; do
+            if [[ "$base" =~ $pat ]]; then
+                ignored=true
+                break
+            fi
+        done
+        $ignored && continue
+
+        if [[ -d "$entry" && ! -L "$entry" ]]; then
+            _enumerate_recursive "$pkg_root" "$entry" "${pats[@]+"${pats[@]}"}"
+        else
+            echo "${entry#$pkg_root/}"
+        fi
+    done
+}
+
+# ---------------------------------------------------------------------------
+# Preflight: check a single component for conflicts.
+# Returns 0 if clean, 1 if blocking conflicts exist.
+# Populates CONFLICT_REAL_FILES and CONFLICT_BLOCKING arrays (global).
+# ---------------------------------------------------------------------------
+
+CONFLICT_REAL_FILES=()   # real files that --force can resolve
+CONFLICT_BLOCKING=()     # foreign/broken symlinks — always block
+
+preflight_component() {
+    local comp="$1"
+    local pkg_dir="$STOW_DIR/$comp"
+    local target
+    target="$(target_for_component "$comp")"
+
+    [[ -d "$pkg_dir" ]] || { warn "Package directory not found: $pkg_dir (skipping)"; return 0; }
+
+    local rel_path
+    while IFS= read -r rel_path; do
+        [[ -z "$rel_path" ]] && continue
+        local src="$pkg_dir/$rel_path"
+        local dst="$target/$rel_path"
+        local src_abs
+        src_abs="$(cd "$(dirname "$src")" && pwd)/$(basename "$src")"
+
+        local classification
+        classification="$(classify_target "$dst" "$src_abs")"
+
+        case "$classification" in
+            absent|correct_stow)
+                ;; # no conflict
+            real_file|real_directory)
+                CONFLICT_REAL_FILES+=("$comp:$dst")
+                ;;
+            foreign_symlink)
+                CONFLICT_BLOCKING+=("$comp:$dst (symlink → $(readlink "$dst" 2>/dev/null))")
+                ;;
+            broken_symlink)
+                CONFLICT_BLOCKING+=("$comp:$dst (broken symlink → $(readlink "$dst" 2>/dev/null))")
+                ;;
+        esac
+    done < <(enumerate_package_files "$pkg_dir")
+}
+
+# ---------------------------------------------------------------------------
+# Full preflight across all selected components (before any modification)
+# ---------------------------------------------------------------------------
+
+run_preflight() {
+    info "Running preflight checks across all components: ${SELECTED_COMPONENTS[*]}"
+    local comp
+    for comp in "${SELECTED_COMPONENTS[@]}"; do
+        preflight_component "$comp"
+    done
+
+    local ok=true
+
+    if [[ ${#CONFLICT_BLOCKING[@]} -gt 0 ]]; then
+        err "Blocking conflicts found (foreign or broken symlinks):"
+        local item
+        for item in "${CONFLICT_BLOCKING[@]}"; do
+            err "  $item"
+        done
+        err "Investigate these symlinks before proceeding. Installation aborted."
+        ok=false
+    fi
+
+    if [[ ${#CONFLICT_REAL_FILES[@]} -gt 0 ]]; then
+        if $FORCE; then
+            warn "Real-file conflicts will be backed up and replaced (--force active):"
+            local item
+            for item in "${CONFLICT_REAL_FILES[@]}"; do
+                warn "  ${item#*:}"
+            done
+        else
+            err "Real-file conflicts found. Re-run with --force to back them up:"
+            local item
+            for item in "${CONFLICT_REAL_FILES[@]}"; do
+                err "  ${item#*:}"
+            done
+            ok=false
+        fi
+    fi
+
+    $ok || exit 1
+    info "Preflight complete — no blocking conflicts"
+}
+
+# ---------------------------------------------------------------------------
+# Backup a path (creates backup dir on first call)
+# ---------------------------------------------------------------------------
+
+init_backup_dir() {
+    if [[ -z "$BACKUP_DIR" ]]; then
+        local ts
+        ts="$(date '+%Y%m%d-%H%M%S')"
+        BACKUP_DIR="${XDG_STATE_HOME:-$TARGET_HOME/.local/state}/dotfiles-backup-$ts"
+        BACKUP_MANIFEST="$BACKUP_DIR/MANIFEST"
+        if ! $DRY_RUN; then
+            mkdir -p "$BACKUP_DIR"
+            chmod 700 "$BACKUP_DIR"
+            touch "$BACKUP_MANIFEST"
+        fi
+        info "Backup directory: $BACKUP_DIR"
+    fi
+}
+
+backup_path() {
+    local src="$1"
+    init_backup_dir
+
+    local rel="${src#$TARGET_HOME/}"
+    local dest="$BACKUP_DIR/$rel"
+
+    if $DRY_RUN; then
+        dry_note "Would backup: $src → $dest"
+        return
+    fi
+
+    mkdir -p "$(dirname "$dest")"
+    # Use cp -a to preserve metadata; then remove original
+    cp -a "$src" "$dest"
+    chmod -R go= "$BACKUP_DIR"   # restrict permissions on newly added backup content
+    rm -rf "$src"
+    echo "$src" >> "$BACKUP_MANIFEST"
+    ok "Backed up: $src"
+}
+
+# ---------------------------------------------------------------------------
+# Back up all real-file conflicts identified in preflight
+# ---------------------------------------------------------------------------
+
+resolve_real_file_conflicts() {
+    [[ ${#CONFLICT_REAL_FILES[@]} -eq 0 ]] && return
+    $FORCE || return  # only called if FORCE is true (guaranteed by preflight)
+
+    info "Backing up conflicting files..."
+    local entry
+    for entry in "${CONFLICT_REAL_FILES[@]}"; do
+        local path="${entry#*:}"
+        backup_path "$path"
+    done
+}
+
+# ---------------------------------------------------------------------------
+# Ensure target directory exists (creates real directory, not symlink)
+# ---------------------------------------------------------------------------
+
+ensure_target_dir() {
+    local dir="$1"
+    if [[ -L "$dir" ]]; then
+        die "Target directory $dir is a symlink. Refusing to stow into a symlink target."
+    fi
+    if [[ ! -d "$dir" ]]; then
+        if $DRY_RUN; then
+            dry_note "Would create directory: $dir"
+        else
+            mkdir -p "$dir"
+            info "Created: $dir"
+        fi
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Stow a single component
+# ---------------------------------------------------------------------------
+
+stow_component() {
+    local comp="$1"
+    local target
+    target="$(target_for_component "$comp")"
+    local pkg_dir="$STOW_DIR/$comp"
+
+    [[ -d "$pkg_dir" ]] || { warn "Package directory not found: $pkg_dir (skipping)"; return; }
+
+    ensure_target_dir "$target"
+
+    # In dry-run mode, stow --no requires the target directory to already exist.
+    # If the target doesn't exist yet (it would be created in a real run), enumerate
+    # planned operations manually rather than invoking stow against a missing dir.
+    if $DRY_RUN && [[ ! -d "$target" ]]; then
+        dry_note "Target directory does not yet exist: $target (would be created before stowing)"
+        dry_note "Files that would be linked in $comp:"
+        enumerate_package_files "$pkg_dir" | while IFS= read -r rel; do
+            dry_note "  LINK: $target/$rel => $pkg_dir/$rel"
+        done
+        return
+    fi
+
+    local stow_opts=(--dir="$STOW_DIR" --target="$target" --no-folding)
+    $DRY_RUN && stow_opts+=(--no)
+    stow_opts+=(--verbose "$comp")
+
+    if $DRY_RUN; then
+        dry_note "stow ${stow_opts[*]}"
+        stow "${stow_opts[@]}" 2>&1 | sed "s/^/  [dry] /" || true
+    else
+        stow "${stow_opts[@]}" 2>&1
+        ok "Stowed: $comp → $target"
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Post-install step: deploy lazy-lock.json (not managed by stow)
+# ---------------------------------------------------------------------------
+
+deploy_lazy_lock() {
+    local src="$STOW_DIR/nvim/lazy-lock.json"
+    local dst="$TARGET_HOME/.config/nvim/lazy-lock.json"
+
+    [[ -f "$src" ]] || { warn "lazy-lock.json not found in stow source; skipping"; return; }
+
+    if [[ -e "$dst" ]]; then
+        info "lazy-lock.json already exists at $dst — not overwriting (live file)"
+        info "To reset to pinned versions: cp $src $dst"
+        return
+    fi
+
+    if $DRY_RUN; then
+        dry_note "Would copy lazy-lock.json: $src → $dst"
+    else
+        cp "$src" "$dst"
+        ok "Deployed lazy-lock.json (pinned plugin versions)"
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Optional: clone tpm if absent
+# ---------------------------------------------------------------------------
+
+ensure_tpm() {
+    $NO_TPM && return
+    local tpm_dir="$TARGET_HOME/.tmux/plugins/tpm"
+    if [[ -d "$tpm_dir" ]]; then
+        ok "tpm already installed at $tpm_dir"
+        return
+    fi
+    if $DRY_RUN; then
+        dry_note "Would clone tpm to $tpm_dir"
+        return
+    fi
+    info "Cloning tpm..."
+    git clone --depth 1 https://github.com/tmux-plugins/tpm "$tpm_dir"
+    ok "tpm cloned. Open tmux and press <prefix> I to install plugins."
+}
+
+# ---------------------------------------------------------------------------
+# Rollback: restore backed-up files using the manifest
+# ---------------------------------------------------------------------------
+
+print_rollback_instructions() {
+    [[ -z "$BACKUP_DIR" ]] && return
+    printf '\n'
+    info "To roll back this installation:"
+    echo "  1. Unstow each component:"
+    local comp target
+    for comp in "${SELECTED_COMPONENTS[@]}"; do
+        target="$(target_for_component "$comp")"
+        echo "       stow --dir='$STOW_DIR' --target='$target' --no-folding -D '$comp'"
+    done
+    echo "  2. Restore originals from backup:"
+    echo "       # Review manifest first: cat '$BACKUP_MANIFEST'"
+    echo "       while IFS= read -r path; do"
+    echo "         cp -a '${BACKUP_DIR}'/\${path#$TARGET_HOME/} \"\$path\""
+    echo "       done < '$BACKUP_MANIFEST'"
+    echo "  3. Verify: compare restored files against expected state"
+    printf '\n'
+    warn "Rollback does not undo changes made AFTER installation (e.g., Neovim plugin updates)."
+}
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+
+main() {
+    parse_args "$@"
+
+    printf '\n'
+    info "dotfiles install.sh"
+    info "Stow dir : $STOW_DIR"
+    info "Home dir : $TARGET_HOME"
+    info "Components: ${SELECTED_COMPONENTS[*]}"
+    $DRY_RUN && warn "DRY RUN — no filesystem changes will be made"
+    printf '\n'
+
+    check_prereqs
+
+    # Preflight across all components before touching anything
+    run_preflight
+
+    # Resolve conflicts (back up real files) only after full preflight passes
+    resolve_real_file_conflicts
+
+    # Stow each component
+    local comp
+    for comp in "${SELECTED_COMPONENTS[@]}"; do
+        info "Deploying: $comp"
+        stow_component "$comp"
+    done
+
+    # Post-install steps
+    if [[ " ${SELECTED_COMPONENTS[*]} " == *" nvim "* ]]; then
+        deploy_lazy_lock
+    fi
+    if [[ " ${SELECTED_COMPONENTS[*]} " == *" tmux "* ]]; then
+        ensure_tpm
+    fi
+
+    printf '\n'
+    if $DRY_RUN; then
+        ok "Dry run complete — no changes made"
+    else
+        ok "Installation complete"
+        print_rollback_instructions
+        printf '\n'
+        info "Next steps:"
+        if [[ " ${SELECTED_COMPONENTS[*]} " == *" nvim "* ]]; then
+            echo "  • Open Neovim — lazy.nvim bootstraps automatically; run :checkhealth"
+        fi
+        if [[ " ${SELECTED_COMPONENTS[*]} " == *" tmux "* ]]; then
+            echo "  • Open tmux and press <prefix> I to install tpm plugins (including catppuccin)"
+        fi
+        if [[ " ${SELECTED_COMPONENTS[*]} " == *" zsh "* ]]; then
+            echo "  • Copy zsh/.zprofile.local.example to ~/.zprofile.local and add machine-specific config"
+        fi
+        if [[ " ${SELECTED_COMPONENTS[*]} " == *" git "* ]]; then
+            echo "  • Add to ~/.gitconfig:  [include]"
+            echo "                              path = ~/.gitconfig.shared"
+        fi
+    fi
+}
+
+main "$@"

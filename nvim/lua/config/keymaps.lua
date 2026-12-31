@@ -5,7 +5,7 @@ vim.keymap.set('n', '<leader>ab', '<cmd>AvanteClear<cr>', { desc = 'avante: clea
 
 vim.keymap.set('n', '<leader>g', ':Neogit<CR>', { desc = 'Open Neogit' })
 
-vim.keymap.set('n', '<leader>C', ':CopilotChat<CR>', { desc = 'Copilot Chat' })
+-- vim.keymap.set('n', '<leader>C', ':CopilotChat<CR>', { desc = 'Copilot Chat' })
 
 vim.keymap.set('n', '<leader>j', ":%!jq '.'<CR>", { desc = 'Format JSON with jq' })
 
@@ -31,13 +31,13 @@ vim.keymap.set('n', '<leader>*', function()
 end, { desc = 'Search word under cursor (Telescope)' })
 
 -- Navigation key-- Colemak-DH (rstf) Navigation remaps for normal, visual, and operator-pending modes
-local modes = { 'n', 'x', 'o' }
-for _, mode in ipairs(modes) do
-  vim.keymap.set(mode, 'r', 'h', { desc = 'Move left' })
-  vim.keymap.set(mode, 's', 'j', { desc = 'Move down' })
-  vim.keymap.set(mode, 'f', 'k', { desc = 'Move up' })
-  vim.keymap.set(mode, 't', 'l', { desc = 'Move right' })
-end -- Go file-specific settings
+-- local modes = { 'n', 'x', 'o' }
+-- for _, mode in ipairs(modes) do
+--   vim.keymap.set(mode, 'r', 'h', { desc = 'Move left' })
+--   vim.keymap.set(mode, 's', 'j', { desc = 'Move down' })
+--   vim.keymap.set(mode, 'f', 'k', { desc = 'Move up' })
+--   vim.keymap.set(mode, 't', 'l', { desc = 'Move right' })
+-- end -- Go file-specific settings
 
 vim.api.nvim_create_autocmd('FileType', {
   pattern = 'go',

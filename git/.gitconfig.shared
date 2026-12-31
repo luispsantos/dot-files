@@ -1,0 +1,34 @@
+# ~/.gitconfig.shared — shared git configuration
+# Include from your local ~/.gitconfig:
+#
+#   [include]
+#       path = ~/.gitconfig.shared
+#
+# Your local ~/.gitconfig keeps: [user] name/email, [credential], [core] sshCommand
+# This file keeps: aliases, delta configuration, shared preferences
+
+[core]
+    autocrlf = input
+    editor = nvim
+
+[pull]
+    rebase = false
+
+[push]
+    autoSetupRemote = true
+
+[init]
+    defaultBranch = main
+
+[alias]
+    lg = log --oneline --graph --decorate --all
+    st = status -sb
+    co = checkout
+    br = branch
+    unstage = reset HEAD --
+    last = log -1 HEAD
+    aliases = config --get-regexp '^alias\\.'
+
+[diff]
+    tool = vimdiff
+    colorMoved = zebra

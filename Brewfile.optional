@@ -1,0 +1,16 @@
+# Brewfile.optional — optional and work-specific dependencies
+# Install: brew bundle install --file=Brewfile.optional
+# These are not required for the core development environment.
+
+# Python tooling
+brew "ipython"      # Interactive Python shell (used by ii/i aliases)
+
+# Kubernetes / cloud
+cask "google-cloud-sdk"   # gcloud CLI (replaces manual ~/Downloads install)
+
+# Mobile development
+brew "maestro"      # UI testing framework (adds ~/.maestro/bin to PATH via .zprofile.local)
+
+# Fonts (Nerd Fonts — optional; vim.g.have_nerd_font is currently false in Neovim)
+# cask "font-jetbrains-mono-nerd-font"
+# cask "font-fira-code-nerd-font"
