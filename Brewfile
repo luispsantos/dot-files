@@ -30,4 +30,5 @@ brew "openjdk@17"   # Java 17 (optional; guarded in .zshrc)
 
 # macOS apps
 cask "iterm2"
+cask "font-meslo-lg-nerd-font"  # Icons in the tmux bar; see iTerm2 in README.md
 cask "visual-studio-code"

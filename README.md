@@ -146,12 +146,31 @@ Needs Neovim 0.13 or later. Keys, tools and maintenance: [`nvim/README.md`](nvim
 
 ## iTerm2
 
-The raw plist is never committed (it may contain AI endpoint keys). To transfer a profile:
+`iterm2/Default.json` is a sanitized copy of the Default profile. `install.sh` does not
+deploy it; import it by hand:
 
-1. iTerm2 → Settings → Profiles → select Default → Other Actions → Export JSON Profiles
-2. Open the exported JSON and remove any keys containing: `APIKey`, `AiTerm`, `OpenAI`
-3. Commit the sanitised file to `iterm2/Default.json`
-4. On new machine: Profiles → Other Actions → Import JSON Profiles
+1. Install the font: `brew bundle install --file=Brewfile`, or only
+   `brew install --cask font-meslo-lg-nerd-font`. Restart iTerm2 afterwards.
+2. iTerm2 → Settings → Profiles → Other Actions → Import JSON Profiles, and choose
+   `iterm2/Default.json`.
+3. Select the imported profile → Text → Font, and choose **MesloLGS Nerd Font**, size 13.
+   This step is needed because the profile asks for `MesloLGS-NF-Regular`, the separate
+   build published by Powerlevel10k. The Homebrew font is named `MesloLGSNF-Regular`.
+4. Optional: Other Actions → Set as Default.
+
+The profile asks before closing a session while jobs are running, except for `rlogin`,
+`ssh`, `slogin` and `telnet` (Session → Prompt before closing).
+
+**Not included**, because iTerm2 keeps these outside the profile. Set them by hand:
+
+- Global key bindings, and pointer and trackpad actions
+- Window arrangements and startup behaviour
+- General, Appearance and Advanced settings, including theme and tab bar position
+- AI settings, which are deliberately left out
+
+To update the profile, export it with Other Actions → Save Profile as JSON. Before
+committing, remove any key containing `APIKey`, `AiTerm` or `OpenAI`, and check for
+passwords, host names and personal paths. Never commit the raw plist.
 
 ## Android / mobile development (optional)
 
@@ -214,6 +233,8 @@ dot-files/
 │   ├── nvim-pack-lock.json    pinned plugin versions (deployed as a copy)
 │   ├── init.lua
 │   └── lua/
+├── iterm2/
+│   └── Default.json           sanitized profile (imported by hand)
 ├── tmux/                      → stowed to ~/.config/tmux/
 │   ├── .gitignore
 │   ├── .stow-local-ignore
