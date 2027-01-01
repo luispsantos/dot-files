@@ -131,11 +131,30 @@ Needs Neovim 0.13 or later. Keys, tools and maintenance: [`nvim/README.md`](nvim
 
 - Plugin manager: tpm at `~/.tmux/plugins/tpm`
 - Other plugins installed to `~/.config/tmux/plugins/` (via `TMUX_PLUGIN_MANAGER_PATH`)
-- Catppuccin v2.1.3 (mocha flavour) — pinned; v3.x uses a different configuration API
+- Catppuccin v2.1.3 (mocha flavour) — pinned
 - `focus-events` is on so that Neovim notices files changed while it was in the background
-- To reload config: `prefix + r`
+- To reload config: `prefix + r`. Sessions keep running. Never use `tmux kill-server` for
+  this: it ends every program, including AI agents
+- `Ctrl-Space` is the prefix; press it twice to send it to the program in the pane
+- Shift+Enter adds a line in Claude Code and Codex (`extended-keys` in `csi-u` format).
+  After changing these options, detach, attach again and restart the program
+- Scrollback is 100,000 lines per pane
+- Windows running an AI agent are named after the project, e.g. `claude:dot-files`.
+  `prefix + ,` sets a fixed name
 - To install plugins: `prefix + I`
-- pbcopy used for clipboard (macOS only)
+- Keys and copying: [`tmux/cheatsheet.md`](tmux/cheatsheet.md)
+
+**Clipboard.** `y`, Enter and double-click in copy mode use `pbcopy` (`copy-command`).
+Programs in a pane can neither set nor read the clipboard through tmux. `allow-passthrough`
+stays on for Claude Code's desktop alerts, and it is a second route to the terminal: keep
+iTerm2's "Applications in terminal may access clipboard" off (Settings → General →
+Selection). Claude Code's `/terminal-setup` turns it on.
+
+**Saved sessions.** tmux-resurrect saves layouts, folders and window names in
+`~/.local/share/tmux/resurrect/`, outside this repository. Pane text is not saved.
+Full command lines are, so never pass secrets as arguments. Restoring is manual
+(`prefix + Ctrl-r`) and does not restart AI agents; continue a conversation with
+`claude --resume` or `codex resume` in the project folder.
 
 ## Shell notes
 
@@ -215,7 +234,7 @@ git clone git@github.com:luispsantos/dot-files.git ~/Projects/dot-files
 bash ~/Projects/dot-files/install.sh
 ```
 
-Note: `pbcopy` in tmux.conf is macOS-only. On Linux, replace with `xclip -selection clipboard`.
+Note: `pbcopy` (`copy-command` in tmux.conf) is macOS-only. On Linux, replace with `xclip -selection clipboard`.
 
 ## Repository layout
 
