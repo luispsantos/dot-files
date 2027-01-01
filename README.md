@@ -172,10 +172,7 @@ deploy it; import it by hand:
    `brew install --cask font-meslo-lg-nerd-font`. Restart iTerm2 afterwards.
 2. iTerm2 → Settings → Profiles → Other Actions → Import JSON Profiles, and choose
    `iterm2/Default.json`.
-3. Select the imported profile → Text → Font, and choose **MesloLGS Nerd Font**, size 13.
-   This step is needed because the profile asks for `MesloLGS-NF-Regular`, the separate
-   build published by Powerlevel10k. The Homebrew font is named `MesloLGSNF-Regular`.
-4. Optional: Other Actions → Set as Default.
+3. Optional: Other Actions → Set as Default.
 
 The profile asks before closing a session while jobs are running, except for `rlogin`,
 `ssh`, `slogin` and `telnet` (Session → Prompt before closing).
