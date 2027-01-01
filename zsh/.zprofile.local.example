@@ -1,0 +1,25 @@
+# ~/.zprofile.local — machine-specific overrides
+# This file is NEVER committed. Copy from zsh/.zprofile.local.example and customise.
+# Sourced at the end of ~/.zshrc on each interactive shell start.
+
+# --- Optional tool paths ---
+# Uncomment and adjust for tools not installed via Homebrew
+
+# Snowflake CLI
+# export PATH="/Applications/SnowflakeCLI.app/Contents/MacOS:$PATH"
+
+# Maestro (mobile UI testing)
+# export PATH="$HOME/.maestro/bin:$PATH"
+
+# --- Service credentials ---
+# Load from macOS Keychain rather than storing values in this file.
+# To store a credential: security add-generic-password -a "$USER" -s <service-name> -w
+# To retrieve manually:  security find-generic-password -a "$USER" -s <service-name> -w
+
+# Example — Duffel API token (already in Keychain):
+# export DUFFEL_ACCESS_TOKEN="$(security find-generic-password -a "$USER" -s duffel-access-token -w 2>/dev/null)"
+
+# --- Work / cloud environment aliases ---
+# AWS SSO — replace ACCOUNT_ID and ROLE_NAME with actual values
+# alias dev='eval $(aws-sso eval -A <DEV_ACCOUNT_ID> -a arn:aws:iam::<DEV_ACCOUNT_ID>:role/<ROLE_NAME>)'
+# alias prod='eval $(aws-sso eval -A <PROD_ACCOUNT_ID> -a arn:aws:iam::<PROD_ACCOUNT_ID>:role/<ROLE_NAME>)'

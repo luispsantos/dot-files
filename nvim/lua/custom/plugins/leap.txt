@@ -1,0 +1,23 @@
+return {
+  'ggandor/leap.nvim',
+  event = 'VeryLazy',
+  config = function()
+    local leap = require 'leap'
+
+    -- Disable default mappings (optional, if you want manual control)
+    -- leap.add_default_mappings() -- <-- DO NOT call this
+
+    -- Clean up just in case
+    pcall(vim.keymap.del, 'n', 's')
+    pcall(vim.keymap.del, 'n', 'S')
+
+    -- Manual mappings
+    vim.keymap.set({ 'n', 'x', 'o' }, 's', function()
+      leap.leap { target_windows = { vim.fn.win_getid() } }
+    end, { desc = 'Leap forward in window' })
+
+    vim.keymap.set({ 'n', 'x', 'o' }, 'S', function()
+      leap.leap { target_windows = require('leap.util').get_enterable_windows() }
+    end, { desc = 'Leap across windows' })
+  end,
+}

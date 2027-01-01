@@ -1,0 +1,23 @@
+# .stow-local-ignore — nvim package
+# IMPORTANT: a local ignore file REPLACES Stow's default patterns entirely.
+# Default patterns are re-listed below so they remain in effect.
+
+# Stow defaults (re-listed: local file overrides global defaults)
+^\.#.*$
+^\#.*\#$
+.*~$
+^\..*\.orig$
+^\..*\.sw.?$
+^\.svn$
+^\.git$
+
+# nvim runtime — not deployed; generated/managed at runtime
+^lazy-lock\.json$
+^\.venv$
+^doc$
+^spell$
+^mason$
+^__pycache__$
+
+# This file itself
+^\.stow-local-ignore$

@@ -7,7 +7,7 @@ return {
     labels = 'asdfghjklqwertyuiopzxcvbnm',
     search = {
       multi_window = true, -- set to true to jump across windows
-      forward = false,
+      forward = true,
       wrap = false,
     },
     modes = {

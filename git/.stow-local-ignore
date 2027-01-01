@@ -1,0 +1,16 @@
+# .stow-local-ignore — git package
+# IMPORTANT: a local ignore file REPLACES Stow's default patterns entirely.
+
+# Stow defaults (re-listed)
+^\.#.*$
+^\#.*\#$
+.*~$
+^\..*\.orig$
+^\.svn$
+^\.git$
+
+# Documentation (not deployed to ~)
+^README.*$
+
+# This file itself
+^\.stow-local-ignore$

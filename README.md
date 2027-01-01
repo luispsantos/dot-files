@@ -1,1 +1,229 @@
 # dot-files
+
+Personal development environment for macOS (Apple Silicon). Managed with GNU Stow.
+
+## What's tracked
+
+| Package | Stow target | Contents |
+|---|---|---|
+| `nvim/` | `~/.config/nvim/` | Neovim config (kickstart.nvim base, lazy.nvim, Mason LSPs) |
+| `tmux/` | `~/.config/tmux/` | tmux config with tpm, catppuccin v2.1.3 |
+| `zsh/` | `~/` | .zshrc, .zprofile, .zshenv, .p10k.zsh, .fzf-git.sh |
+| `git/` | `~/` | .gitconfig.shared (optional; see Git configuration) |
+
+**Not tracked**: `~/.gitconfig` (contains machine identity), SSH keys, API credentials,
+iTerm2 plist, Keychain entries, `~/.config/` app directories (gh, claude, gcloud, etc.).
+
+## Requirements
+
+- macOS (Apple Silicon or Intel)
+- Homebrew
+- GNU Stow 2.4+ (`brew install stow`)
+- Git
+
+Install core dependencies first (separate from configuration deployment):
+
+```bash
+brew bundle install --file=Brewfile
+```
+
+## First-time setup (new machine)
+
+```bash
+# 1. Clone the repository
+git clone git@github.com:luispsantos/dot-files.git ~/dot-files
+
+# 2. Preview — no changes made
+bash ~/dot-files/install.sh --dry-run
+
+# 3. Deploy
+bash ~/dot-files/install.sh
+
+# 4. Install tmux plugins (inside a tmux session)
+#    Press: <prefix> I   (prefix = Ctrl+Space)
+
+# 5. Launch Neovim
+nvim   # lazy.nvim bootstraps; run :checkhealth to verify
+```
+
+## Selective installation
+
+```bash
+# Install only Neovim and tmux configs
+bash ~/dot-files/install.sh nvim tmux
+
+# Install only shell dotfiles
+bash ~/dot-files/install.sh zsh
+
+# Remove a component (preserves unmanaged files in target directory)
+stow --dir=~/dot-files --target=~/.config/nvim --no-folding -D nvim
+```
+
+## Updating a config file
+
+Stow creates symlinks, so editing through the symlink edits the source directly:
+
+```bash
+nvim ~/.config/nvim/init.lua    # edits ~/dot-files/nvim/init.lua
+cd ~/dot-files && git add nvim/init.lua && git commit
+```
+
+## Rollback
+
+If something goes wrong, the install script prints rollback instructions at the end.
+Backups are stored at `~/.local/state/dotfiles-backup-<timestamp>/` with mode 700.
+
+Manual rollback:
+
+```bash
+# Unstow a component
+stow --dir=~/dot-files --target=~/.config/nvim --no-folding -D nvim
+
+# Restore from backup (review MANIFEST first)
+cat ~/.local/state/dotfiles-backup-<timestamp>/MANIFEST
+# Then copy individual files back
+```
+
+## Machine-specific configuration
+
+Create `~/.zprofile.local` (never committed) for local overrides:
+
+```bash
+cp ~/dot-files/zsh/.zprofile.local.example ~/.zprofile.local
+nvim ~/.zprofile.local
+```
+
+This file is sourced at the end of every interactive shell and can contain:
+- Work aliases with account IDs
+- Service credentials loaded from Keychain
+- Machine-specific PATH additions
+
+## Git configuration
+
+The `git/` package provides `~/.gitconfig.shared` (aliases, shared settings). It is
+**not** installed by default to avoid overwriting your existing `~/.gitconfig`.
+
+To opt in:
+
+```bash
+# Install the shared config
+bash ~/dot-files/install.sh git
+
+# Add to your existing ~/.gitconfig:
+# [include]
+#     path = ~/.gitconfig.shared
+```
+
+Your `~/.gitconfig` keeps: `[user]` name/email, SSH auth, any machine-specific overrides.
+
+## Neovim notes
+
+- Plugin manager: lazy.nvim (auto-bootstrapped on first launch)
+- LSP: pyright, eslint, gopls, lua_ls via Mason (auto-installed on first file open)
+- `lazy-lock.json` is committed — first launch uses pinned plugin versions
+- Plugins currently **disabled**: avante (requires ANTHROPIC_API_KEY), copilot
+- To re-enable avante: rename `nvim/lua/custom/plugins/avante.txt` → `avante.lua`
+- Runtime-generated directories (`mason/`, `.venv/`, `spell/`) are gitignored
+
+## tmux notes
+
+- Plugin manager: tpm at `~/.tmux/plugins/tpm`
+- Other plugins installed to `~/.config/tmux/plugins/` (via `TMUX_PLUGIN_MANAGER_PATH`)
+- Catppuccin v2.1.3 (mocha flavour) — pinned; v3.x uses a different configuration API
+- To reload config: `prefix + r`
+- To install plugins: `prefix + I`
+- pbcopy used for clipboard (macOS only)
+
+## Shell notes
+
+- Theme: Powerlevel10k (lean style, no Nerd Font required)
+- fzf-git.sh keybindings: `gbb` (branches), `gff` (files), `gt` (tags), `grr` (remotes), `gfh` (hashes)
+- Alias `p` = git push, `py` = python
+- `zsh-syntax-highlighting` is loaded last (required for correct ZLE widget wrapping)
+
+## iTerm2
+
+The raw plist is never committed (it may contain AI endpoint keys). To transfer a profile:
+
+1. iTerm2 → Settings → Profiles → select Default → Other Actions → Export JSON Profiles
+2. Open the exported JSON and remove any keys containing: `APIKey`, `AiTerm`, `OpenAI`
+3. Commit the sanitised file to `iterm2/Default.json`
+4. On new machine: Profiles → Other Actions → Import JSON Profiles
+
+## Android / mobile development (optional)
+
+Google's Android CLI and ten agent skills are installed on the new MacBook but are
+not part of the core dotfiles deployment. Skills are downloaded to `~/.claude/skills/`
+and `~/.agents/skills/` and are not vendored here.
+
+To install on a fresh machine after the Android CLI is set up:
+
+```bash
+bash ~/dot-files/mobile-skills.sh
+```
+
+Skills installed:
+
+| Skill ID | Purpose |
+|---|---|
+| `android-cli` | Core Android CLI integration |
+| `testing-setup` | Android test configuration |
+| `android-intent-security` | Intent security analysis |
+| `android-permissions-security` | Permission security analysis |
+| `jetpack-compose-performance` | Compose performance guidance |
+| `android-profiler` | Profiler integration |
+| `anr-audit-and-fix` | ANR detection and remediation |
+| `edge-to-edge` | Edge-to-edge display support |
+| `adaptive` | Adaptive layout guidance |
+| `r8-analyzer` | R8/ProGuard analysis |
+
+Installation command (per skill):
+```bash
+android skills add <skill-id> --agent=claude-code,codex
+```
+
+This is never run automatically by `install.sh`. Re-run `mobile-skills.sh` any time
+to reinstall or update skills.
+
+## Linux
+
+```bash
+sudo apt install stow    # or: sudo dnf install stow
+git clone git@github.com:luispsantos/dot-files.git ~/dot-files
+bash ~/dot-files/install.sh
+```
+
+Note: `pbcopy` in tmux.conf is macOS-only. On Linux, replace with `xclip -selection clipboard`.
+
+## Repository layout
+
+```
+dot-files/
+├── .gitignore
+├── Brewfile                   core dependencies
+├── Brewfile.optional          optional / work-specific
+├── install.sh                 bootstrap script
+├── mobile-skills.sh           optional: install Android agent skills (run manually)
+├── README.md
+├── nvim/                      → stowed to ~/.config/nvim/
+│   ├── .gitignore
+│   ├── .stow-local-ignore
+│   ├── lazy-lock.json         pinned plugin versions (committed)
+│   ├── init.lua
+│   └── lua/
+├── tmux/                      → stowed to ~/.config/tmux/
+│   ├── .gitignore
+│   ├── .stow-local-ignore
+│   └── tmux.conf
+├── zsh/                       → stowed to ~/
+│   ├── .fzf-git.sh
+│   ├── .p10k.zsh
+│   ├── .stow-local-ignore
+│   ├── .zprofile
+│   ├── .zprofile.local.example  template (not deployed; copy to ~/.zprofile.local)
+│   ├── .zshenv
+│   └── .zshrc
+└── git/                       → stowed to ~/ (optional)
+    ├── .gitconfig.shared
+    └── .stow-local-ignore
+```

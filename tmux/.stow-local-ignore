@@ -1,0 +1,17 @@
+# .stow-local-ignore — tmux package
+# IMPORTANT: a local ignore file REPLACES Stow's default patterns entirely.
+
+# Stow defaults (re-listed)
+^\.#.*$
+^\#.*\#$
+.*~$
+^\..*\.orig$
+^\..*\.sw.?$
+^\.svn$
+^\.git$
+
+# tmux runtime — managed by tpm; gitignored in source repo
+^plugins$
+
+# This file itself
+^\.stow-local-ignore$
