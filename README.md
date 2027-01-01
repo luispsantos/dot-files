@@ -6,7 +6,7 @@ Personal development environment for macOS (Apple Silicon). Managed with GNU Sto
 
 | Package | Stow target | Contents |
 |---|---|---|
-| `nvim/` | `~/.config/nvim/` | Neovim config (kickstart.nvim base, lazy.nvim, Mason LSPs) |
+| `nvim/` | `~/.config/nvim/` | Neovim config (kickstart.nvim base, native `vim.pack`) |
 | `tmux/` | `~/.config/tmux/` | tmux config with tpm, catppuccin v2.1.3 |
 | `zsh/` | `~/` | .zshrc, .zprofile, .zshenv, .p10k.zsh, .fzf-git.sh |
 | `git/` | `~/` | .gitconfig.shared (optional; see Git configuration) |
@@ -31,32 +31,32 @@ brew bundle install --file=Brewfile
 
 ```bash
 # 1. Clone the repository
-git clone git@github.com:luispsantos/dot-files.git ~/dot-files
+git clone git@github.com:luispsantos/dot-files.git ~/Projects/dot-files   # any location works
 
 # 2. Preview — no changes made
-bash ~/dot-files/install.sh --dry-run
+bash ~/Projects/dot-files/install.sh --dry-run
 
 # 3. Deploy
-bash ~/dot-files/install.sh
+bash ~/Projects/dot-files/install.sh
 
 # 4. Install tmux plugins (inside a tmux session)
 #    Press: <prefix> I   (prefix = Ctrl+Space)
 
 # 5. Launch Neovim
-nvim   # lazy.nvim bootstraps; run :checkhealth to verify
+nvim   # installs the pinned plugins; run :checkhealth config to verify
 ```
 
 ## Selective installation
 
 ```bash
 # Install only Neovim and tmux configs
-bash ~/dot-files/install.sh nvim tmux
+bash ~/Projects/dot-files/install.sh nvim tmux
 
 # Install only shell dotfiles
-bash ~/dot-files/install.sh zsh
+bash ~/Projects/dot-files/install.sh zsh
 
 # Remove a component (preserves unmanaged files in target directory)
-stow --dir=~/dot-files --target=~/.config/nvim --no-folding -D nvim
+stow --dir=~/Projects/dot-files --target=~/.config/nvim --no-folding -D nvim
 ```
 
 ## Updating a config file
@@ -64,8 +64,8 @@ stow --dir=~/dot-files --target=~/.config/nvim --no-folding -D nvim
 Stow creates symlinks, so editing through the symlink edits the source directly:
 
 ```bash
-nvim ~/.config/nvim/init.lua    # edits ~/dot-files/nvim/init.lua
-cd ~/dot-files && git add nvim/init.lua && git commit
+nvim ~/.config/nvim/init.lua    # edits ~/Projects/dot-files/nvim/init.lua
+cd ~/Projects/dot-files && git add nvim/init.lua && git commit
 ```
 
 ## Rollback
@@ -77,7 +77,7 @@ Manual rollback:
 
 ```bash
 # Unstow a component
-stow --dir=~/dot-files --target=~/.config/nvim --no-folding -D nvim
+stow --dir=~/Projects/dot-files --target=~/.config/nvim --no-folding -D nvim
 
 # Restore from backup (review MANIFEST first)
 cat ~/.local/state/dotfiles-backup-<timestamp>/MANIFEST
@@ -89,7 +89,7 @@ cat ~/.local/state/dotfiles-backup-<timestamp>/MANIFEST
 Create `~/.zprofile.local` (never committed) for local overrides:
 
 ```bash
-cp ~/dot-files/zsh/.zprofile.local.example ~/.zprofile.local
+cp ~/Projects/dot-files/zsh/.zprofile.local.example ~/.zprofile.local
 nvim ~/.zprofile.local
 ```
 
@@ -107,7 +107,7 @@ To opt in:
 
 ```bash
 # Install the shared config
-bash ~/dot-files/install.sh git
+bash ~/Projects/dot-files/install.sh git
 
 # Add to your existing ~/.gitconfig:
 # [include]
@@ -118,18 +118,21 @@ Your `~/.gitconfig` keeps: `[user]` name/email, SSH auth, any machine-specific o
 
 ## Neovim notes
 
-- Plugin manager: lazy.nvim (auto-bootstrapped on first launch)
-- LSP: pyright, eslint, gopls, lua_ls via Mason (auto-installed on first file open)
-- `lazy-lock.json` is committed — first launch uses pinned plugin versions
-- Plugins currently **disabled**: avante (requires ANTHROPIC_API_KEY), copilot
-- To re-enable avante: rename `nvim/lua/custom/plugins/avante.txt` → `avante.lua`
-- Runtime-generated directories (`mason/`, `.venv/`, `spell/`) are gitignored
+Needs Neovim 0.13 or later. Keys, tools and maintenance: [`nvim/README.md`](nvim/README.md).
+
+- Plugins are managed by Neovim's built-in `vim.pack`
+- `nvim/nvim-pack-lock.json` pins every plugin. `install.sh` deploys it as a regular copy,
+  reports differences and never overwrites an existing one
+- Python language server: `uv tool install basedpyright==1.39.10` (not in the Brewfile)
+- Links left by files removed from the package are cleaned up on the next install;
+  your own files are not touched
 
 ## tmux notes
 
 - Plugin manager: tpm at `~/.tmux/plugins/tpm`
 - Other plugins installed to `~/.config/tmux/plugins/` (via `TMUX_PLUGIN_MANAGER_PATH`)
 - Catppuccin v2.1.3 (mocha flavour) — pinned; v3.x uses a different configuration API
+- `focus-events` is on so that Neovim notices files changed while it was in the background
 - To reload config: `prefix + r`
 - To install plugins: `prefix + I`
 - pbcopy used for clipboard (macOS only)
@@ -159,7 +162,7 @@ and `~/.agents/skills/` and are not vendored here.
 To install on a fresh machine after the Android CLI is set up:
 
 ```bash
-bash ~/dot-files/mobile-skills.sh
+bash ~/Projects/dot-files/mobile-skills.sh
 ```
 
 Skills installed:
@@ -189,8 +192,8 @@ to reinstall or update skills.
 
 ```bash
 sudo apt install stow    # or: sudo dnf install stow
-git clone git@github.com:luispsantos/dot-files.git ~/dot-files
-bash ~/dot-files/install.sh
+git clone git@github.com:luispsantos/dot-files.git ~/Projects/dot-files
+bash ~/Projects/dot-files/install.sh
 ```
 
 Note: `pbcopy` in tmux.conf is macOS-only. On Linux, replace with `xclip -selection clipboard`.
@@ -208,7 +211,7 @@ dot-files/
 ├── nvim/                      → stowed to ~/.config/nvim/
 │   ├── .gitignore
 │   ├── .stow-local-ignore
-│   ├── lazy-lock.json         pinned plugin versions (committed)
+│   ├── nvim-pack-lock.json    pinned plugin versions (deployed as a copy)
 │   ├── init.lua
 │   └── lua/
 ├── tmux/                      → stowed to ~/.config/tmux/
