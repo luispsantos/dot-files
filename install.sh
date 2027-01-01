@@ -421,7 +421,7 @@ backup_path() {
 
 resolve_real_file_conflicts() {
     [[ ${#CONFLICT_REAL_FILES[@]} -eq 0 ]] && return
-    $FORCE || return  # only called if FORCE is true (guaranteed by preflight)
+    $FORCE || return 0  # dry-run without --force: nothing to back up, keep previewing
 
     info "Backing up conflicting files..."
     local entry

@@ -51,6 +51,18 @@ run "$INSTALL" --dry-run --stow-dir="$REPO" --home="$H" nvim
 # No symlink should be created
 [[ ! -L "$H/.config/nvim/init.lua" ]] && pass "B3b: dry-run did not create symlink" || fail "B3b: dry-run created symlink"
 cleanup "$H"
+# Real zsh files in the way: the preview used to stop after the preflight with exit code 1
+H=$(mktemp -d -t dotfiles_test)
+echo "# mine" > "$H/.zshrc"; echo "# mine too" > "$H/.zprofile"
+snapshot() { find "$H" -exec stat -f '%N %p %m %z' {} + 2>/dev/null || find "$H" -printf '%p %m %T@ %s\n'; }
+BEFORE=$(snapshot | sort; cat "$H/.zshrc" "$H/.zprofile")
+run "$INSTALL" --dry-run --stow-dir="$REPO" --home="$H" zsh
+[[ $RCODE -eq 0 && "$OUTPUT" =~ "Dry run complete" && "$OUTPUT" =~ ".p10k.zsh" ]] \
+  && pass "B3c: dry-run shows the whole plan despite conflicts" || fail "B3c: stopped early, exit $RCODE (got: ${OUTPUT: -200})"
+[[ "$BEFORE" == "$(snapshot | sort; cat "$H/.zshrc" "$H/.zprofile")" ]] && pass "B3d: dry-run left the home untouched" || fail "B3d: dry-run changed the home"
+run "$INSTALL" --stow-dir="$REPO" --home="$H" zsh
+[[ $RCODE -ne 0 && ! -L "$H/.zshenv" && "$(cat "$H/.zshrc")" == "# mine" ]] && pass "B3e: a real run without --force still refuses" || fail "B3e: conflicting files were not protected"
+cleanup "$H"
 
 # ── B4: argument parsing ──────────────────────────────────────────────────────
 info "B4: argument parsing"
