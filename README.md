@@ -176,6 +176,7 @@ deploy it; import it by hand:
 
 The profile asks before closing a session while jobs are running, except for `rlogin`,
 `ssh`, `slogin` and `telnet` (Session → Prompt before closing).
+Session logging is off, and the locale is set to `en_US.UTF-8`.
 
 **Not included**, because iTerm2 keeps these outside the profile. Set them by hand:
 
@@ -184,9 +185,22 @@ The profile asks before closing a session while jobs are running, except for `rl
 - General, Appearance and Advanced settings, including theme and tab bar position
 - AI settings, which are deliberately left out
 
-To update the profile, export it with Other Actions → Save Profile as JSON. Before
-committing, remove any key containing `APIKey`, `AiTerm` or `OpenAI`, and check for
-passwords, host names and personal paths. Never commit the raw plist.
+### Updating the profile
+
+1. Export with Other Actions → Save Profile as JSON. This keeps the value types.
+2. Remove any key containing `APIKey`, `AiTerm` or `OpenAI`, and check for passwords,
+   host names and personal paths. Edit the JSON directly, without changing value types.
+   Never commit the raw plist.
+3. Check that no number has become text. This should print nothing:
+
+   ```bash
+   grep -nE '": "-?[0-9]+(\.[0-9]+)?"' iterm2/Default.json
+   ```
+
+**Do not build the JSON from `defaults read`.** It prints every value as text, so
+`"Character Encoding": 4` becomes `"4"`. iTerm2 then reads the encoding as 0 instead of
+UTF-8 and shows `Ã©` for `é`, even though `locale` looks correct. "Close Sessions On End"
+breaks in the same way. If you need the command line, `defaults export` keeps the types.
 
 ## Android / mobile development (optional)
 
