@@ -150,6 +150,41 @@ The raw plist is never committed (it may contain AI endpoint keys). To transfer 
 3. Commit the sanitised file to `iterm2/Default.json`
 4. On new machine: Profiles → Other Actions → Import JSON Profiles
 
+## Android / mobile development (optional)
+
+Google's Android CLI and ten agent skills are installed on the new MacBook but are
+not part of the core dotfiles deployment. Skills are downloaded to `~/.claude/skills/`
+and `~/.agents/skills/` and are not vendored here.
+
+To install on a fresh machine after the Android CLI is set up:
+
+```bash
+bash ~/dot-files/mobile-skills.sh
+```
+
+Skills installed:
+
+| Skill ID | Purpose |
+|---|---|
+| `android-cli` | Core Android CLI integration |
+| `testing-setup` | Android test configuration |
+| `android-intent-security` | Intent security analysis |
+| `android-permissions-security` | Permission security analysis |
+| `jetpack-compose-performance` | Compose performance guidance |
+| `android-profiler` | Profiler integration |
+| `anr-audit-and-fix` | ANR detection and remediation |
+| `edge-to-edge` | Edge-to-edge display support |
+| `adaptive` | Adaptive layout guidance |
+| `r8-analyzer` | R8/ProGuard analysis |
+
+Installation command (per skill):
+```bash
+android skills add <skill-id> --agent=claude-code,codex
+```
+
+This is never run automatically by `install.sh`. Re-run `mobile-skills.sh` any time
+to reinstall or update skills.
+
 ## Linux
 
 ```bash
@@ -168,6 +203,7 @@ dot-files/
 ├── Brewfile                   core dependencies
 ├── Brewfile.optional          optional / work-specific
 ├── install.sh                 bootstrap script
+├── mobile-skills.sh           optional: install Android agent skills (run manually)
 ├── README.md
 ├── nvim/                      → stowed to ~/.config/nvim/
 │   ├── .gitignore
