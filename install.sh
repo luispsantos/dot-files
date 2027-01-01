@@ -490,34 +490,83 @@ stow_component() {
 }
 
 # ---------------------------------------------------------------------------
-# Post-install step: deploy lazy-lock.json (not managed by stow)
+# Remove links left behind by files that no longer exist in the nvim package.
+# Stow cannot do this once the source files are gone. A link is removed only if
+# it is dangling AND points at its own path inside this package; real files,
+# working links and links to anywhere else are never touched.
 # ---------------------------------------------------------------------------
 
-deploy_lazy_lock() {
-    local src="$STOW_DIR/nvim/lazy-lock.json"
-    local dst="$TARGET_HOME/.config/nvim/lazy-lock.json"
+prune_stale_nvim_links() {
+    local target pkg_abs link rel dest prefix dir
+    target="$(target_for_component nvim)"
+    [[ -d "$target" && -d "$STOW_DIR/nvim" ]] || return 0
+    pkg_abs="$(cd "$STOW_DIR/nvim" && pwd -P)"
 
-    [[ -f "$src" ]] || { warn "lazy-lock.json not found in stow source; skipping"; return; }
+    while IFS= read -r link; do
+        [[ -e "$link" ]] && continue
+        rel="${link#"$target"/}"
+        dest="$(readlink "$link")"
+        prefix="${dest%/"$rel"}"
+        [[ "$prefix" != "$dest" ]] || continue
+        prefix="$(cd "$(dirname "$link")" && cd "$prefix" 2>/dev/null && pwd -P)" || continue
+        [[ "$prefix" == "$pkg_abs" ]] || continue
+
+        if $DRY_RUN; then
+            dry_note "Would remove stale link: $link"
+            continue
+        fi
+        rm "$link"
+        info "Removed stale link: $link"
+        dir="$(dirname "$link")"
+        while [[ "$dir" != "$target" ]] && rmdir "$dir" 2>/dev/null; do
+            dir="$(dirname "$dir")"
+        done
+    done < <(find "$target" -type l)
+}
+
+# ---------------------------------------------------------------------------
+# Post-install step: deploy nvim-pack-lock.json (not managed by stow)
+# Deployed as a regular file so that plugin updates never modify the repository.
+# ---------------------------------------------------------------------------
+
+deploy_nvim_lock() {
+    local src="$STOW_DIR/nvim/nvim-pack-lock.json"
+    local target
+    target="$(target_for_component nvim)"
+    local dst="$target/nvim-pack-lock.json"
+
+    if [[ -e "$target/lazy-lock.json" ]]; then
+        warn "Found $target/lazy-lock.json from the previous lazy.nvim setup."
+        warn "  It is no longer used. Left in place; delete it when you no longer need it."
+    fi
+
+    [[ -f "$src" ]] || { warn "nvim-pack-lock.json not found in stow source; skipping"; return; }
+
+    if [[ -L "$dst" ]]; then
+        warn "$dst is a symlink; plugin updates would write through it."
+        warn "  To fix:  rm '$dst' && cp '$src' '$dst'"
+        return
+    fi
 
     if [[ -e "$dst" ]]; then
         if diff -q "$src" "$dst" >/dev/null 2>&1; then
-            info "lazy-lock.json matches pinned baseline — no action needed"
+            info "nvim-pack-lock.json matches pinned baseline — no action needed"
         else
-            warn "lazy-lock.json exists and DIFFERS from tracked baseline"
+            warn "nvim-pack-lock.json exists and DIFFERS from tracked baseline"
             warn "  Live (in use): $dst"
             warn "  Baseline:      $src"
             warn "  To restore pinned versions:  cp '$src' '$dst'"
-            warn "    (then reopen Neovim — lazy.nvim will sync plugins to pinned versions)"
+            warn "    then in a new Neovim:      :packupdate ++offline ++lockfile   (:w accepts)"
             warn "  To update baseline from live: cp '$dst' '$src'"
         fi
         return
     fi
 
     if $DRY_RUN; then
-        dry_note "Would copy lazy-lock.json: $src → $dst (file absent; would deploy baseline)"
+        dry_note "Would copy nvim-pack-lock.json: $src → $dst (file absent; would deploy baseline)"
     else
         cp "$src" "$dst"
-        ok "Deployed lazy-lock.json (pinned plugin versions)"
+        ok "Deployed nvim-pack-lock.json (pinned plugin versions)"
     fi
 }
 
@@ -602,12 +651,13 @@ main() {
     local comp
     for comp in "${SELECTED_COMPONENTS[@]}"; do
         info "Deploying: $comp"
+        [[ "$comp" == nvim ]] && prune_stale_nvim_links
         stow_component "$comp"
     done
 
     # Post-install steps
     if [[ " ${SELECTED_COMPONENTS[*]} " == *" nvim "* ]]; then
-        deploy_lazy_lock
+        deploy_nvim_lock
     fi
     if [[ " ${SELECTED_COMPONENTS[*]} " == *" tmux "* ]]; then
         ensure_tpm
@@ -622,7 +672,7 @@ main() {
         printf '\n'
         info "Next steps:"
         if [[ " ${SELECTED_COMPONENTS[*]} " == *" nvim "* ]]; then
-            echo "  • Open Neovim — lazy.nvim bootstraps automatically; run :checkhealth"
+            echo "  • Open Neovim — plugins install at their pinned versions; run :checkhealth config"
         fi
         if [[ " ${SELECTED_COMPONENTS[*]} " == *" tmux "* ]]; then
             echo "  • Open tmux and press <prefix> I to install tpm plugins (including catppuccin)"

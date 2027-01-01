@@ -37,15 +37,16 @@ info "T2: nvim .stow-local-ignore excludes correct files"
 S=$(mktemp -d); T=$(mktemp -d)
 mkdir -p "$S/nvim/lua"
 cp "$REPO/nvim/.stow-local-ignore" "$S/nvim/.stow-local-ignore"
-touch "$S/nvim/init.lua" "$S/nvim/.git" "$S/nvim/lazy-lock.json"
-mkdir -p "$S/nvim/.venv" "$S/nvim/mason" "$S/nvim/doc"
-touch "$S/nvim/.venv/pyvenv.cfg" "$S/nvim/mason/mason.json"
+touch "$S/nvim/init.lua" "$S/nvim/.git" "$S/nvim/nvim-pack-lock.json" "$S/nvim/README.md"
+mkdir -p "$S/nvim/.venv" "$S/nvim/spell"
+touch "$S/nvim/.venv/pyvenv.cfg" "$S/nvim/spell/en.utf-8.add"
 "$STOW" --no-folding --dir="$S" --target="$T" nvim 2>/dev/null
 [[ -L "$T/init.lua" ]]         && pass "T2a: init.lua linked"            || fail "T2a: init.lua not linked"
-[[ ! -e "$T/lazy-lock.json" ]] && pass "T2b: lazy-lock.json excluded"    || fail "T2b: lazy-lock.json linked"
+[[ ! -e "$T/nvim-pack-lock.json" ]] && pass "T2b: nvim-pack-lock.json excluded" || fail "T2b: nvim-pack-lock.json linked"
 [[ ! -e "$T/.git" ]]           && pass "T2c: .git excluded"              || fail "T2c: .git linked"
 [[ ! -e "$T/.venv" ]]          && pass "T2d: .venv excluded"             || fail "T2d: .venv linked"
-[[ ! -e "$T/mason" ]]          && pass "T2e: mason/ excluded"            || fail "T2e: mason/ linked"
+[[ ! -e "$T/spell" ]]          && pass "T2e: spell/ excluded"            || fail "T2e: spell/ linked"
+[[ ! -e "$T/README.md" ]]      && pass "T2f: README.md excluded"         || fail "T2f: README.md linked"
 "$STOW" --no-folding --dir="$S" --target="$T" -D nvim 2>/dev/null
 cleanup_dirs "$S" "$T"
 
@@ -153,10 +154,10 @@ S=$(mktemp -d); T=$(mktemp -d)
 mkdir -p "$S/pkg"
 touch "$S/pkg/init.lua"
 "$STOW" --no-folding --dir="$S" --target="$T" pkg 2>/dev/null
-# Simulate a runtime-generated file (like lazy-lock.json) placed after stowing
-echo '{}' > "$T/lazy-lock.json"
+# Simulate a runtime-generated file (like nvim-pack-lock.json) placed after stowing
+echo '{}' > "$T/nvim-pack-lock.json"
 "$STOW" --no-folding --dir="$S" --target="$T" -D pkg 2>/dev/null
-[[ -f "$T/lazy-lock.json" ]] && pass "T11: runtime file untouched by unstow" || fail "T11: runtime file deleted by unstow"
+[[ -f "$T/nvim-pack-lock.json" ]] && pass "T11: runtime file untouched by unstow" || fail "T11: runtime file deleted by unstow"
 cleanup_dirs "$S" "$T"
 
 # ── T12: fzf-git.sh filename mapping (leading dot preserved) ─────────────────
