@@ -10,13 +10,19 @@
 ^\..*\.sw.?$
 ^\.svn$
 ^\.git$
+^\.gitignore$
+^README\.md$
 
-# nvim runtime — not deployed; generated/managed at runtime
-^lazy-lock\.json$
+# Plugin lockfile — install.sh deploys it as a regular copied file.
+# A symlink would let plugin updates rewrite the repository.
+^nvim-pack-lock\.json$
+
+# Generated at runtime — never deployed
+^tags$
+^\.luarc\.json$
 ^\.venv$
 ^doc$
 ^spell$
-^mason$
 ^__pycache__$
 
 # This file itself

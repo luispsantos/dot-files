@@ -1,50 +1,39 @@
-vim.keymap.set('n', '<leader>hh', '<cmd>DiffviewFileHistory<cr>', { desc = 'Repo history' })
+-- Mappings that need no plugin. Plugin mappings live in lua/plugins/.
 
--- Avante keybindings
-vim.keymap.set('n', '<leader>ab', '<cmd>AvanteClear<cr>', { desc = 'avante: clear chat' })
+local map = vim.keymap.set
 
-vim.keymap.set('n', '<leader>g', ':Neogit<CR>', { desc = 'Open Neogit' })
+require('config.colemak').set(vim.g.colemak_navigation)
 
--- vim.keymap.set('n', '<leader>C', ':CopilotChat<CR>', { desc = 'Copilot Chat' })
+-- Ctrl-L normally also clears multiple cursors, but it moves between panes
+-- here (see plugins/navigation.lua), so Esc does that job.
+map('n', '<Esc>', function()
+  vim.cmd.nohlsearch()
+  vim.api.nvim_buf_clear_namespace(0, vim.api.nvim_create_namespace 'nvim.multicursor', 0, -1)
+end, { desc = 'Clear search highlight and extra cursors' })
 
-vim.keymap.set('n', '<leader>j', ":%!jq '.'<CR>", { desc = 'Format JSON with jq' })
+map('t', '<Esc><Esc>', '<C-\\><C-n>', { desc = 'Exit terminal mode' })
 
-vim.keymap.set('n', '<leader>sw', function()
-  require('telescope.builtin').grep_string { search = vim.fn.expand '<cword>' }
-end, { desc = 'Find word under cursor' })
+-- Diagnostics
+map('n', '<leader>dn', function()
+  vim.diagnostic.jump { count = 1 }
+end, { desc = 'Next diagnostic' })
+map('n', '<leader>dp', function()
+  vim.diagnostic.jump { count = -1 }
+end, { desc = 'Previous diagnostic' })
+map('n', '<leader>dd', vim.diagnostic.open_float, { desc = 'Show diagnostic details' })
+map('n', '<leader>dq', vim.diagnostic.setqflist, { desc = 'All diagnostics to quickfix' })
+map('n', '<leader>dl', vim.diagnostic.setloclist, { desc = 'Buffer diagnostics to location list' })
+map('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Buffer diagnostics to location list' })
 
--- Navigate through diagnostics
-vim.keymap.set('n', '<leader>dn', vim.diagnostic.goto_next, { desc = 'Go to next diagnostic' })
-vim.keymap.set('n', '<leader>dp', vim.diagnostic.goto_prev, { desc = 'Go to previous diagnostic' })
-
--- Open diagnostics in a floating window
-vim.keymap.set('n', '<leader>dd', vim.diagnostic.open_float, { desc = 'Show diagnostic details' })
-
--- Open all diagnostics in quickfix list
-vim.keymap.set('n', '<leader>dq', vim.diagnostic.setqflist, { desc = 'Open all diagnostics in quickfix' })
-
--- Open diagnostics for current buffer in location list
-vim.keymap.set('n', '<leader>dl', vim.diagnostic.setloclist, { desc = 'Open buffer diagnostics in loclist' })
-
-vim.keymap.set('n', '<leader>*', function()
-  require('telescope.builtin').grep_string { search = vim.fn.expand '<cword>' }
-end, { desc = 'Search word under cursor (Telescope)' })
-
--- Navigation key-- Colemak-DH (rstf) Navigation remaps for normal, visual, and operator-pending modes
--- local modes = { 'n', 'x', 'o' }
--- for _, mode in ipairs(modes) do
---   vim.keymap.set(mode, 'r', 'h', { desc = 'Move left' })
---   vim.keymap.set(mode, 's', 'j', { desc = 'Move down' })
---   vim.keymap.set(mode, 'f', 'k', { desc = 'Move up' })
---   vim.keymap.set(mode, 't', 'l', { desc = 'Move right' })
--- end -- Go file-specific settings
-
-vim.api.nvim_create_autocmd('FileType', {
-  pattern = 'go',
-  callback = function()
-    vim.bo.tabstop = 4
-    vim.bo.shiftwidth = 4
-    vim.bo.softtabstop = 4
-    vim.bo.expandtab = false
-  end,
-})
+map('n', '<leader>j', function()
+  if vim.fn.executable 'jq' == 0 then
+    return vim.notify('jq is not installed', vim.log.levels.WARN)
+  end
+  -- Filter through vim.system so invalid JSON never replaces the buffer
+  local input = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+  local result = vim.system({ 'jq', '.' }, { stdin = input, text = true }):wait()
+  if result.code ~= 0 then
+    return vim.notify(vim.trim(result.stderr), vim.log.levels.ERROR)
+  end
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.split(vim.trim(result.stdout), '\n'))
+end, { desc = 'Format JSON with jq' })

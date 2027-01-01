@@ -6,7 +6,7 @@ Personal development environment for macOS (Apple Silicon). Managed with GNU Sto
 
 | Package | Stow target | Contents |
 |---|---|---|
-| `nvim/` | `~/.config/nvim/` | Neovim config (kickstart.nvim base, lazy.nvim, Mason LSPs) |
+| `nvim/` | `~/.config/nvim/` | Neovim config (kickstart.nvim base, native `vim.pack`) |
 | `tmux/` | `~/.config/tmux/` | tmux config with tpm, catppuccin v2.1.3 |
 | `zsh/` | `~/` | .zshrc, .zprofile, .zshenv, .p10k.zsh, .fzf-git.sh |
 | `git/` | `~/` | .gitconfig.shared (optional; see Git configuration) |
@@ -31,32 +31,32 @@ brew bundle install --file=Brewfile
 
 ```bash
 # 1. Clone the repository
-git clone git@github.com:luispsantos/dot-files.git ~/dot-files
+git clone git@github.com:luispsantos/dot-files.git ~/Projects/dot-files   # any location works
 
 # 2. Preview — no changes made
-bash ~/dot-files/install.sh --dry-run
+bash ~/Projects/dot-files/install.sh --dry-run
 
 # 3. Deploy
-bash ~/dot-files/install.sh
+bash ~/Projects/dot-files/install.sh
 
 # 4. Install tmux plugins (inside a tmux session)
 #    Press: <prefix> I   (prefix = Ctrl+Space)
 
 # 5. Launch Neovim
-nvim   # lazy.nvim bootstraps; run :checkhealth to verify
+nvim   # installs the pinned plugins; run :checkhealth config to verify
 ```
 
 ## Selective installation
 
 ```bash
 # Install only Neovim and tmux configs
-bash ~/dot-files/install.sh nvim tmux
+bash ~/Projects/dot-files/install.sh nvim tmux
 
 # Install only shell dotfiles
-bash ~/dot-files/install.sh zsh
+bash ~/Projects/dot-files/install.sh zsh
 
 # Remove a component (preserves unmanaged files in target directory)
-stow --dir=~/dot-files --target=~/.config/nvim --no-folding -D nvim
+stow --dir=~/Projects/dot-files --target=~/.config/nvim --no-folding -D nvim
 ```
 
 ## Updating a config file
@@ -64,8 +64,8 @@ stow --dir=~/dot-files --target=~/.config/nvim --no-folding -D nvim
 Stow creates symlinks, so editing through the symlink edits the source directly:
 
 ```bash
-nvim ~/.config/nvim/init.lua    # edits ~/dot-files/nvim/init.lua
-cd ~/dot-files && git add nvim/init.lua && git commit
+nvim ~/.config/nvim/init.lua    # edits ~/Projects/dot-files/nvim/init.lua
+cd ~/Projects/dot-files && git add nvim/init.lua && git commit
 ```
 
 ## Rollback
@@ -77,7 +77,7 @@ Manual rollback:
 
 ```bash
 # Unstow a component
-stow --dir=~/dot-files --target=~/.config/nvim --no-folding -D nvim
+stow --dir=~/Projects/dot-files --target=~/.config/nvim --no-folding -D nvim
 
 # Restore from backup (review MANIFEST first)
 cat ~/.local/state/dotfiles-backup-<timestamp>/MANIFEST
@@ -89,7 +89,7 @@ cat ~/.local/state/dotfiles-backup-<timestamp>/MANIFEST
 Create `~/.zprofile.local` (never committed) for local overrides:
 
 ```bash
-cp ~/dot-files/zsh/.zprofile.local.example ~/.zprofile.local
+cp ~/Projects/dot-files/zsh/.zprofile.local.example ~/.zprofile.local
 nvim ~/.zprofile.local
 ```
 
@@ -107,7 +107,7 @@ To opt in:
 
 ```bash
 # Install the shared config
-bash ~/dot-files/install.sh git
+bash ~/Projects/dot-files/install.sh git
 
 # Add to your existing ~/.gitconfig:
 # [include]
@@ -118,21 +118,43 @@ Your `~/.gitconfig` keeps: `[user]` name/email, SSH auth, any machine-specific o
 
 ## Neovim notes
 
-- Plugin manager: lazy.nvim (auto-bootstrapped on first launch)
-- LSP: pyright, eslint, gopls, lua_ls via Mason (auto-installed on first file open)
-- `lazy-lock.json` is committed — first launch uses pinned plugin versions
-- Plugins currently **disabled**: avante (requires ANTHROPIC_API_KEY), copilot
-- To re-enable avante: rename `nvim/lua/custom/plugins/avante.txt` → `avante.lua`
-- Runtime-generated directories (`mason/`, `.venv/`, `spell/`) are gitignored
+Needs Neovim 0.13 or later. Keys, tools and maintenance: [`nvim/README.md`](nvim/README.md).
+
+- Plugins are managed by Neovim's built-in `vim.pack`
+- `nvim/nvim-pack-lock.json` pins every plugin. `install.sh` deploys it as a regular copy,
+  reports differences and never overwrites an existing one
+- Python language server: `uv tool install basedpyright==1.39.10` (not in the Brewfile)
+- Links left by files removed from the package are cleaned up on the next install;
+  your own files are not touched
 
 ## tmux notes
 
 - Plugin manager: tpm at `~/.tmux/plugins/tpm`
 - Other plugins installed to `~/.config/tmux/plugins/` (via `TMUX_PLUGIN_MANAGER_PATH`)
-- Catppuccin v2.1.3 (mocha flavour) — pinned; v3.x uses a different configuration API
-- To reload config: `prefix + r`
+- Catppuccin v2.1.3 (mocha flavour) — pinned
+- `focus-events` is on so that Neovim notices files changed while it was in the background
+- To reload config: `prefix + r`. Sessions keep running. Never use `tmux kill-server` for
+  this: it ends every program, including AI agents
+- `Ctrl-Space` is the prefix; press it twice to send it to the program in the pane
+- Shift+Enter adds a line in Claude Code and Codex (`extended-keys` in `csi-u` format).
+  After changing these options, detach, attach again and restart the program
+- Scrollback is 100,000 lines per pane
+- Windows running an AI agent are named after the project, e.g. `claude:dot-files`.
+  `prefix + ,` sets a fixed name
 - To install plugins: `prefix + I`
-- pbcopy used for clipboard (macOS only)
+- Keys and copying: [`tmux/cheatsheet.md`](tmux/cheatsheet.md)
+
+**Clipboard.** `y`, Enter and double-click in copy mode use `pbcopy` (`copy-command`).
+Programs in a pane can neither set nor read the clipboard through tmux. `allow-passthrough`
+stays on for Claude Code's desktop alerts, and it is a second route to the terminal: keep
+iTerm2's "Applications in terminal may access clipboard" off (Settings → General →
+Selection). Claude Code's `/terminal-setup` turns it on.
+
+**Saved sessions.** tmux-resurrect saves layouts, folders and window names in
+`~/.local/share/tmux/resurrect/`, outside this repository. Pane text is not saved.
+Full command lines are, so never pass secrets as arguments. Restoring is manual
+(`prefix + Ctrl-r`) and does not restart AI agents; continue a conversation with
+`claude --resume` or `codex resume` in the project folder.
 
 ## Shell notes
 
@@ -143,12 +165,42 @@ Your `~/.gitconfig` keeps: `[user]` name/email, SSH auth, any machine-specific o
 
 ## iTerm2
 
-The raw plist is never committed (it may contain AI endpoint keys). To transfer a profile:
+`iterm2/Default.json` is a sanitized copy of the Default profile. `install.sh` does not
+deploy it; import it by hand:
 
-1. iTerm2 → Settings → Profiles → select Default → Other Actions → Export JSON Profiles
-2. Open the exported JSON and remove any keys containing: `APIKey`, `AiTerm`, `OpenAI`
-3. Commit the sanitised file to `iterm2/Default.json`
-4. On new machine: Profiles → Other Actions → Import JSON Profiles
+1. Install the font: `brew bundle install --file=Brewfile`, or only
+   `brew install --cask font-meslo-lg-nerd-font`. Restart iTerm2 afterwards.
+2. iTerm2 → Settings → Profiles → Other Actions → Import JSON Profiles, and choose
+   `iterm2/Default.json`.
+3. Optional: Other Actions → Set as Default.
+
+The profile asks before closing a session while jobs are running, except for `rlogin`,
+`ssh`, `slogin` and `telnet` (Session → Prompt before closing).
+Session logging is off, and the locale is set to `en_US.UTF-8`.
+
+**Not included**, because iTerm2 keeps these outside the profile. Set them by hand:
+
+- Global key bindings, and pointer and trackpad actions
+- Window arrangements and startup behaviour
+- General, Appearance and Advanced settings, including theme and tab bar position
+- AI settings, which are deliberately left out
+
+### Updating the profile
+
+1. Export with Other Actions → Save Profile as JSON. This keeps the value types.
+2. Remove any key containing `APIKey`, `AiTerm` or `OpenAI`, and check for passwords,
+   host names and personal paths. Edit the JSON directly, without changing value types.
+   Never commit the raw plist.
+3. Check that no number has become text. This should print nothing:
+
+   ```bash
+   grep -nE '": "-?[0-9]+(\.[0-9]+)?"' iterm2/Default.json
+   ```
+
+**Do not build the JSON from `defaults read`.** It prints every value as text, so
+`"Character Encoding": 4` becomes `"4"`. iTerm2 then reads the encoding as 0 instead of
+UTF-8 and shows `Ã©` for `é`, even though `locale` looks correct. "Close Sessions On End"
+breaks in the same way. If you need the command line, `defaults export` keeps the types.
 
 ## Android / mobile development (optional)
 
@@ -159,7 +211,7 @@ and `~/.agents/skills/` and are not vendored here.
 To install on a fresh machine after the Android CLI is set up:
 
 ```bash
-bash ~/dot-files/mobile-skills.sh
+bash ~/Projects/dot-files/mobile-skills.sh
 ```
 
 Skills installed:
@@ -189,11 +241,11 @@ to reinstall or update skills.
 
 ```bash
 sudo apt install stow    # or: sudo dnf install stow
-git clone git@github.com:luispsantos/dot-files.git ~/dot-files
-bash ~/dot-files/install.sh
+git clone git@github.com:luispsantos/dot-files.git ~/Projects/dot-files
+bash ~/Projects/dot-files/install.sh
 ```
 
-Note: `pbcopy` in tmux.conf is macOS-only. On Linux, replace with `xclip -selection clipboard`.
+Note: `pbcopy` (`copy-command` in tmux.conf) is macOS-only. On Linux, replace with `xclip -selection clipboard`.
 
 ## Repository layout
 
@@ -208,9 +260,11 @@ dot-files/
 ├── nvim/                      → stowed to ~/.config/nvim/
 │   ├── .gitignore
 │   ├── .stow-local-ignore
-│   ├── lazy-lock.json         pinned plugin versions (committed)
+│   ├── nvim-pack-lock.json    pinned plugin versions (deployed as a copy)
 │   ├── init.lua
 │   └── lua/
+├── iterm2/
+│   └── Default.json           sanitized profile (imported by hand)
 ├── tmux/                      → stowed to ~/.config/tmux/
 │   ├── .gitignore
 │   ├── .stow-local-ignore

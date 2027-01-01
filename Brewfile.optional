@@ -5,6 +5,12 @@
 # Python tooling
 brew "ipython"      # Interactive Python shell (used by ii/i aliases)
 
+# Neovim extras (each is used only when installed)
+brew "lua-language-server"  # Lua diagnostics and completion
+brew "stylua"               # Lua formatter
+# brew "shfmt"              # Shell formatter
+# brew "texlab"             # LaTeX language server
+
 # Kubernetes / cloud
 cask "google-cloud-sdk"   # gcloud CLI (replaces manual ~/Downloads install)
 

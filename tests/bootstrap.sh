@@ -51,6 +51,18 @@ run "$INSTALL" --dry-run --stow-dir="$REPO" --home="$H" nvim
 # No symlink should be created
 [[ ! -L "$H/.config/nvim/init.lua" ]] && pass "B3b: dry-run did not create symlink" || fail "B3b: dry-run created symlink"
 cleanup "$H"
+# Real zsh files in the way: the preview used to stop after the preflight with exit code 1
+H=$(mktemp -d -t dotfiles_test)
+echo "# mine" > "$H/.zshrc"; echo "# mine too" > "$H/.zprofile"
+snapshot() { find "$H" -exec stat -f '%N %p %m %z' {} + 2>/dev/null || find "$H" -printf '%p %m %T@ %s\n'; }
+BEFORE=$(snapshot | sort; cat "$H/.zshrc" "$H/.zprofile")
+run "$INSTALL" --dry-run --stow-dir="$REPO" --home="$H" zsh
+[[ $RCODE -eq 0 && "$OUTPUT" =~ "Dry run complete" && "$OUTPUT" =~ ".p10k.zsh" ]] \
+  && pass "B3c: dry-run shows the whole plan despite conflicts" || fail "B3c: stopped early, exit $RCODE (got: ${OUTPUT: -200})"
+[[ "$BEFORE" == "$(snapshot | sort; cat "$H/.zshrc" "$H/.zprofile")" ]] && pass "B3d: dry-run left the home untouched" || fail "B3d: dry-run changed the home"
+run "$INSTALL" --stow-dir="$REPO" --home="$H" zsh
+[[ $RCODE -ne 0 && ! -L "$H/.zshenv" && "$(cat "$H/.zshrc")" == "# mine" ]] && pass "B3e: a real run without --force still refuses" || fail "B3e: conflicting files were not protected"
+cleanup "$H"
 
 # ── B4: argument parsing ──────────────────────────────────────────────────────
 info "B4: argument parsing"
@@ -142,29 +154,44 @@ else
 fi
 cleanup "$H"
 
-# ── B9: lazy-lock.json diff reporting ────────────────────────────────────────
-info "B9: deploy_lazy_lock reports mismatch when target exists and differs"
+# ── B9: nvim-pack-lock.json diff reporting ────────────────────────────────────────
+info "B9: deploy_nvim_lock reports mismatch when target exists and differs"
 H=$(mktemp -d -t dotfiles_test)
 mkdir -p "$H/.config/nvim"
-echo '{"different": "lockfile"}' > "$H/.config/nvim/lazy-lock.json"
+echo '{"different": "lockfile"}' > "$H/.config/nvim/nvim-pack-lock.json"
 run "$INSTALL" --stow-dir="$REPO" --home="$H" nvim
 [[ "$OUTPUT" =~ "DIFFERS" || "$OUTPUT" =~ "differs" ]] \
-  && pass "B9a: mismatch reported when lazy-lock.json differs" \
+  && pass "B9a: mismatch reported when nvim-pack-lock.json differs" \
   || fail "B9a: mismatch not reported (got: ${OUTPUT:0:200})"
-[[ "$(cat "$H/.config/nvim/lazy-lock.json")" == '{"different": "lockfile"}' ]] \
-  && pass "B9b: differing lazy-lock.json not silently overwritten" \
-  || fail "B9b: lazy-lock.json was overwritten"
+[[ "$(cat "$H/.config/nvim/nvim-pack-lock.json")" == '{"different": "lockfile"}' ]] \
+  && pass "B9b: differing nvim-pack-lock.json not silently overwritten" \
+  || fail "B9b: nvim-pack-lock.json was overwritten"
 cleanup "$H"
 
-# ── B10: lazy-lock.json matches — no warning ──────────────────────────────────
-info "B10: deploy_lazy_lock is silent when target matches baseline"
+# ── B10: nvim-pack-lock.json matches — no warning ──────────────────────────────────
+info "B10: deploy_nvim_lock is silent when target matches baseline"
 H=$(mktemp -d -t dotfiles_test)
 mkdir -p "$H/.config/nvim"
-cp "$REPO/nvim/lazy-lock.json" "$H/.config/nvim/lazy-lock.json"
+cp "$REPO/nvim/nvim-pack-lock.json" "$H/.config/nvim/nvim-pack-lock.json"
 run "$INSTALL" --stow-dir="$REPO" --home="$H" nvim
 [[ ! "$OUTPUT" =~ "DIFFERS" && ! "$OUTPUT" =~ "differs" ]] \
-  && pass "B10: no diff warning when lazy-lock.json matches baseline" \
+  && pass "B10: no diff warning when nvim-pack-lock.json matches baseline" \
   || fail "B10: spurious diff warning when files are identical"
+cleanup "$H"
+
+# ── B10c: lockfile is a copy, so live changes never reach the repository ─────
+info "B10c: nvim-pack-lock.json is deployed as a regular file"
+H=$(mktemp -d -t dotfiles_test)
+run "$INSTALL" --stow-dir="$REPO" --home="$H" nvim
+LIVE="$H/.config/nvim/nvim-pack-lock.json"
+[[ -f "$LIVE" && ! -L "$LIVE" ]] && pass "B10c: regular file, not a symlink" || fail "B10c: lockfile missing or a symlink"
+cmp -s "$REPO/nvim/nvim-pack-lock.json" "$LIVE" && pass "B10d: identical to the baseline" || fail "B10d: content differs"
+BEFORE=$(cksum < "$REPO/nvim/nvim-pack-lock.json")
+echo '{"changed": true}' > "$LIVE"
+[[ "$(cksum < "$REPO/nvim/nvim-pack-lock.json")" == "$BEFORE" ]] && pass "B10e: live change leaves the repository alone" || fail "B10e: repository lockfile changed"
+rm "$LIVE"; ln -s "$REPO/nvim/nvim-pack-lock.json" "$LIVE"
+run "$INSTALL" --stow-dir="$REPO" --home="$H" nvim
+[[ "$OUTPUT" =~ "is a symlink" && -L "$LIVE" ]] && pass "B10f: symlinked lockfile reported, not replaced" || fail "B10f: symlinked lockfile not reported"
 cleanup "$H"
 
 # ── B11: no credentials in dry-run output ─────────────────────────────────────
@@ -196,6 +223,41 @@ if [[ $RCODE -eq 0 ]]; then
 else
     skip "B13: idempotency" "first install failed"
 fi
+cleanup "$H"
+
+# ── B14: upgrading from an older package removes only its own stale links ─────
+info "B14: stale links are pruned, everything else is kept"
+H=$(mktemp -d -t dotfiles_test); R=$(mktemp -d -t dotfiles_test)
+cp -R "$REPO/nvim" "$R/nvim"
+mkdir -p "$R/nvim/lua/custom/plugins"
+echo "return {}" > "$R/nvim/lua/custom/plugins/old.lua"
+echo "return {}" > "$R/nvim/lua/custom/mixed.lua"
+run "$INSTALL" --stow-dir="$R" --home="$H" nvim
+N="$H/.config/nvim"
+[[ -L "$N/lua/custom/plugins/old.lua" ]] && pass "B14a: old file linked" || fail "B14a: setup failed (got: ${OUTPUT:0:200})"
+rm -r "$R/nvim/lua/custom"                          # the new revision drops these files
+echo "mine" > "$N/lua/custom/mine.lua"              # unmanaged file
+ln -s /nonexistent_xyz "$N/lua/custom/foreign.lua"  # unmanaged dangling link
+echo "{}" > "$N/lazy-lock.json"                     # left over from lazy.nvim
+run "$INSTALL" --dry-run --stow-dir="$R" --home="$H" nvim
+[[ "$OUTPUT" =~ "Would remove stale link" && -L "$N/lua/custom/plugins/old.lua" ]] \
+  && pass "B14b: dry-run reports stale links and keeps them" || fail "B14b: dry-run wrong (got: ${OUTPUT:0:300})"
+run "$INSTALL" --stow-dir="$R" --home="$H" nvim
+[[ $RCODE -eq 0 ]] && pass "B14c: upgrade exits 0" || fail "B14c: exit $RCODE"
+[[ ! -L "$N/lua/custom/plugins/old.lua" && ! -L "$N/lua/custom/mixed.lua" ]] && pass "B14d: stale links removed" || fail "B14d: stale link remains"
+[[ ! -d "$N/lua/custom/plugins" ]] && pass "B14e: emptied directory removed" || fail "B14e: empty directory remains"
+[[ "$(cat "$N/lua/custom/mine.lua")" == "mine" ]] && pass "B14f: unmanaged file kept" || fail "B14f: unmanaged file lost"
+[[ -L "$N/lua/custom/foreign.lua" ]] && pass "B14g: foreign dangling link kept" || fail "B14g: foreign link removed"
+[[ -L "$N/init.lua" && -e "$N/init.lua" ]] && pass "B14h: current links intact" || fail "B14h: current link damaged"
+[[ -f "$N/lazy-lock.json" && "$OUTPUT" =~ "no longer used" ]] && pass "B14i: old lazy-lock.json reported and kept" || fail "B14i: lazy-lock.json handling wrong"
+cleanup "$H" "$R"
+
+# ── B15: documentation and metadata are not deployed ──────────────────────────
+info "B15: only configuration is deployed"
+H=$(mktemp -d -t dotfiles_test)
+run "$INSTALL" --stow-dir="$REPO" --home="$H" nvim
+EXTRA=$(cd "$H/.config/nvim" && find . -type l ! -name '*.lua' ! -name '.stylua.toml')
+[[ -z "$EXTRA" ]] && pass "B15: no documentation or metadata linked" || fail "B15: unexpected links: $EXTRA"
 cleanup "$H"
 
 printf '\n'

@@ -50,6 +50,21 @@ fi
 # Antigravity / uv local bin
 [[ -d "$HOME/.local/bin" ]] && export PATH="$HOME/.local/bin:$PATH"
 
+# Android SDK: an existing ANDROID_HOME or ANDROID_SDK_ROOT takes precedence
+typeset -U path PATH  # Keep each PATH entry once, also in nested shells
+_android_sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+if [[ -z "$_android_sdk" && "$OSTYPE" == darwin* ]]; then
+  _android_sdk="$HOME/Library/Android/sdk"
+fi
+if [[ -n "$_android_sdk" && -d "$_android_sdk" ]]; then
+  export ANDROID_HOME="$_android_sdk"
+  for _dir in platform-tools emulator cmdline-tools/latest/bin; do
+    [[ -d "$ANDROID_HOME/$_dir" ]] && path+=("$ANDROID_HOME/$_dir")
+  done
+  unset _dir
+fi
+unset _android_sdk
+
 # Neovim: disable fast-exit optimisation (required for Claude Code and Codex)
 export NVIM_NOTTYFAST=1
 
