@@ -10,6 +10,12 @@ require 'config.keymaps'
 require 'config.autocmds'
 
 -- Installs and loads every plugin. Nothing below works without it.
+require 'config.plugins'
 
 -- One file per concern. To drop a feature, remove its line here and its
 -- entries in lua/config/plugins.lua.
+require 'plugins.ui'
+require 'plugins.navigation'
+require 'plugins.neo-tree'
+require 'plugins.search'
+require 'plugins.git'
