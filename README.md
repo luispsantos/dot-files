@@ -27,6 +27,9 @@ Install core dependencies first (separate from configuration deployment):
 brew bundle install --file=Brewfile
 ```
 
+Sign in to the App Store app first: the Brewfile also installs
+[Amphetamine](#amphetamine-unattended-ai-sessions) from there.
+
 ## First-time setup (new machine)
 
 ```bash
@@ -201,6 +204,45 @@ Session logging is off, and the locale is set to `en_US.UTF-8`.
 `"Character Encoding": 4` becomes `"4"`. iTerm2 then reads the encoding as 0 instead of
 UTF-8 and shows `Ã©` for `é`, even though `locale` looks correct. "Close Sessions On End"
 breaks in the same way. If you need the command line, `defaults export` keeps the types.
+
+## Amphetamine (unattended AI sessions)
+
+[Amphetamine](https://apps.apple.com/app/id937984704) keeps the Mac awake while Claude Code
+and Codex work in tmux and you follow them from your phone. Its settings are not tracked
+here; set them by hand.
+
+**Installing.** `brew bundle` installs it with `mas`, which cannot sign in for you:
+
+- Sign in to the App Store app first. macOS may ask for your login password, and for
+  Touch ID or your Apple Account password.
+- If that fails, the other Brewfile entries are still installed and `brew bundle` ends with
+  an error. Sign in and run it again, or get the app from the App Store.
+- To leave it out: `HOMEBREW_BUNDLE_MAS_SKIP=937984704 brew bundle install --file=Brewfile`
+
+**Recommended settings**
+
+| Setting | Value | Why |
+|---|---|---|
+| Session duration | Indefinitely, or longer than the task | Agents stop when the Mac sleeps |
+| Allow Display Sleep | On | The screen can turn off; agents keep running |
+| Allow System To Sleep When Display is Closed | On | A closed Mac in a bag must not stay awake |
+| End session if charge (%) is below | On, e.g. 20% | Protects the battery if power is lost |
+
+Keep the lid open and the charger connected. Closing the lid puts the Mac to sleep and
+pauses the agents. End the session when the work is done.
+
+**Keeping the screen locked.** Locking does not stop programs, tmux or the network; sleeping
+and logging out do.
+
+1. Start the Amphetamine session, then lock with Control-Command-Q. Do not choose
+   Apple menu → Sleep or Log Out.
+2. System Settings → Lock Screen → "Require password after screen saver begins or display
+   is turned off" → Immediately. The Mac then also locks itself when the display turns off.
+3. System Settings → Privacy & Security → Advanced → keep "Log out automatically after
+   inactivity" off.
+
+To check, run `pmset -g assertions` during a session: Amphetamine should be listed with
+`PreventUserIdleSystemSleep`, and not with `PreventUserIdleDisplaySleep`.
 
 ## Android / mobile development (optional)
 
