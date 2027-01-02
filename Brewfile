@@ -24,6 +24,7 @@ brew "wget"
 brew "tree"
 brew "uv"           # Python package manager
 brew "direnv"       # Per-directory environment variables
+brew "mas"          # Mac App Store command line (installs the mas entries below)
 
 # Version managers
 brew "openjdk@17"   # Java 17 (optional; guarded in .zshrc)
@@ -32,3 +33,8 @@ brew "openjdk@17"   # Java 17 (optional; guarded in .zshrc)
 cask "iterm2"
 cask "font-meslo-lg-nerd-font"  # Icons in the tmux bar; see iTerm2 in README.md
 cask "visual-studio-code"
+
+# Mac App Store apps — sign in to the App Store first; see Amphetamine in README.md
+# Careful: with an entry here, `brew bundle cleanup` also removes App Store apps that are
+# not listed (Xcode, Pages...). Always use: brew bundle cleanup --no-cleanup-mas
+mas "Amphetamine", id: 937984704  # Keeps the Mac awake for unattended AI agents
