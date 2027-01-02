@@ -177,6 +177,9 @@ deploy it; import it by hand:
    `iterm2/Default.json`.
 3. Optional: Other Actions → Set as Default.
 
+The font is MesloLGL Nerd Font Mono, Regular, 13 pt (`MesloLGLNFM-Regular 13`), with no
+separate non-ASCII font. To check it: Settings → Profiles → Text.
+
 The profile asks before closing a session while jobs are running, except for `rlogin`,
 `ssh`, `slogin` and `telnet` (Session → Prompt before closing).
 Session logging is off, and the locale is set to `en_US.UTF-8`.
@@ -191,6 +194,9 @@ Session logging is off, and the locale is set to `en_US.UTF-8`.
 ### Updating the profile
 
 1. Export with Other Actions → Save Profile as JSON. This keeps the value types.
+   Copy the changed settings into `iterm2/Default.json` instead of replacing the file: the
+   export has no `Profiles` list, which the import needs, and its `Guid` is the one of your
+   own profile.
 2. Remove any key containing `APIKey`, `AiTerm` or `OpenAI`, and check for passwords,
    host names and personal paths. Edit the JSON directly, without changing value types.
    Never commit the raw plist.
