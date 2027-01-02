@@ -25,5 +25,9 @@
 id_rsa
 id_ed25519
 
+# Claude Code local artifacts (shared settings, skills and hooks stay visible)
+/.claude/worktrees/
+/.claude/settings.local.json
+
 # Homebrew generated files
 .bundle/
